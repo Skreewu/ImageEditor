@@ -1,0 +1,56 @@
+cmake_minimum_required(VERSION 3.20)
+
+project(ImageEditor VERSION 0.1.0 LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
+
+set(CMAKE_AUTOMOC ON)
+
+find_package(Qt6 REQUIRED COMPONENTS Core Gui Widgets Concurrent)
+
+add_library(ImageEditorCore STATIC
+    src/core/ImageDocument.cpp
+    src/core/ImageDocument.h
+    src/core/ImageProcessor.cpp
+    src/core/ImageProcessor.h
+)
+
+target_include_directories(ImageEditorCore
+    PUBLIC
+        ${CMAKE_CURRENT_SOURCE_DIR}/src
+)
+
+target_link_libraries(ImageEditorCore
+    PUBLIC
+        Qt6::Core
+        Qt6::Gui
+        Qt6::Concurrent
+)
+
+add_executable(ImageEditor WIN32 MACOSX_BUNDLE
+    src/app/main.cpp
+    src/ui/ImageCanvas.cpp
+    src/ui/ImageCanvas.h
+    src/ui/MainWindow.cpp
+    src/ui/MainWindow.h
+)
+
+target_link_libraries(ImageEditor
+    PRIVATE
+        ImageEditorCore
+        Qt6::Widgets
+)
+
+if(MSVC)
+    target_compile_options(ImageEditorCore PRIVATE /W4 /permissive- /Zc:__cplusplus)
+    target_compile_options(ImageEditor PRIVATE /W4 /permissive- /Zc:__cplusplus)
+else()
+    target_compile_options(ImageEditorCore PRIVATE -Wall -Wextra -Wpedantic)
+    target_compile_options(ImageEditor PRIVATE -Wall -Wextra -Wpedantic)
+endif()
+
+include(cmake/DeployQt.cmake)
+deploy_qt_runtime(ImageEditor)
