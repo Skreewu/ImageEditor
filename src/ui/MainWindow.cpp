@@ -1,12 +1,15 @@
 #include "ui/MainWindow.h"
 
+#include "core/ImageTransform.h"
 #include "ui/ImageCanvas.h"
+#include "ui/dialogs/ResizeDialog.h"
 #include "ui/panels/CurvesPanel.h"
 #include "ui/panels/ImageInfoPanel.h"
 
 #include <QAction>
 #include <QActionGroup>
 #include <QCloseEvent>
+#include <QComboBox>
 #include <QCoreApplication>
 #include <QDockWidget>
 #include <QDragEnterEvent>
@@ -27,6 +30,20 @@
 
 #include <cmath>
 
+namespace {
+
+enum CropAspectPreset {
+    PresetFree = 0,
+    PresetOriginal = 1,
+    PresetSquare = 2,
+    Preset4x3 = 3,
+    Preset3x2 = 4,
+    Preset16x9 = 5,
+    Preset9x16 = 6
+};
+
+} // namespace
+
 MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     setupUi();
     createActions();
@@ -37,6 +54,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
 
     m_defaultWindowState = saveState();
     restoreWindowLayout();
+    m_cropToolBar->setVisible(false);
 
     updateUiState();
     updateWindowTitle();
@@ -94,6 +112,13 @@ void MainWindow::setupUi() {
 
     m_canvas = new ImageCanvas(this);
     setCentralWidget(m_canvas);
+
+    connect(m_canvas, &ImageCanvas::zoomChanged, this, &MainWindow::onCanvasZoomChanged);
+    connect(m_canvas, &ImageCanvas::cropSelectionChanged, this,
+            &MainWindow::onCropSelectionChanged);
+    connect(m_canvas, &ImageCanvas::cropRequested, this, &MainWindow::applyCrop);
+    connect(m_canvas, &ImageCanvas::cursorImagePositionChanged, this,
+            &MainWindow::onCursorImagePositionChanged);
 }
 
 void MainWindow::createActions() {
@@ -129,16 +154,18 @@ void MainWindow::createActions() {
     m_exitAction->setStatusTip(QStringLiteral("Exit the application"));
     connect(m_exitAction, &QAction::triggered, this, &QWidget::close);
 
-    // Edit & tool actions (implemented in Step 2)
+    // Edit & tool actions
     m_undoAction = new QAction(QStringLiteral("&Undo"), this);
     m_undoAction->setIconText(QStringLiteral("Undo"));
     m_undoAction->setShortcut(QKeySequence::Undo);
-    m_undoAction->setStatusTip(QStringLiteral("Undo the last operation (Step 2)"));
+    m_undoAction->setStatusTip(QStringLiteral("Undo the last operation"));
+    connect(m_undoAction, &QAction::triggered, this, &MainWindow::undoEdit);
 
     m_redoAction = new QAction(QStringLiteral("&Redo"), this);
     m_redoAction->setIconText(QStringLiteral("Redo"));
     m_redoAction->setShortcut(QKeySequence::Redo);
-    m_redoAction->setStatusTip(QStringLiteral("Redo the previously undone operation (Step 2)"));
+    m_redoAction->setStatusTip(QStringLiteral("Redo the previously undone operation"));
+    connect(m_redoAction, &QAction::triggered, this, &MainWindow::redoEdit);
 
     m_toolActionGroup = new QActionGroup(this);
     m_toolActionGroup->setExclusive(true);
@@ -147,55 +174,75 @@ void MainWindow::createActions() {
     m_panToolAction->setIconText(QStringLiteral("Pan"));
     m_panToolAction->setCheckable(true);
     m_panToolAction->setChecked(true);
-    m_panToolAction->setStatusTip(QStringLiteral("Pan the canvas view (Step 2)"));
+    m_panToolAction->setStatusTip(QStringLiteral("Drag to pan the canvas (or hold Space / Middle "
+                                                 "Mouse)"));
     m_toolActionGroup->addAction(m_panToolAction);
 
     m_cropToolAction = new QAction(QStringLiteral("&Crop"), this);
     m_cropToolAction->setIconText(QStringLiteral("Crop"));
     m_cropToolAction->setCheckable(true);
-    m_cropToolAction->setStatusTip(QStringLiteral("Select a rectangular area to crop (Step 2)"));
+    m_cropToolAction->setStatusTip(QStringLiteral("Drag on the canvas to select a crop region "
+                                                  "(Enter to apply, Esc to cancel)"));
     m_toolActionGroup->addAction(m_cropToolAction);
+
+    connect(m_toolActionGroup, &QActionGroup::triggered, this, &MainWindow::onToolModeChanged);
+
+    m_applyCropAction = new QAction(QStringLiteral("Apply Crop"), this);
+    m_applyCropAction->setStatusTip(QStringLiteral("Crop the image to the current selection"));
+    connect(m_applyCropAction, &QAction::triggered, m_canvas, &ImageCanvas::confirmCrop);
+
+    m_cancelCropAction = new QAction(QStringLiteral("Cancel Crop"), this);
+    m_cancelCropAction->setStatusTip(QStringLiteral("Clear the current crop selection"));
+    connect(m_cancelCropAction, &QAction::triggered, m_canvas, &ImageCanvas::cancelCrop);
 
     m_resizeAction = new QAction(QStringLiteral("&Resize..."), this);
     m_resizeAction->setIconText(QStringLiteral("Resize"));
-    m_resizeAction->setStatusTip(QStringLiteral("Resize image dimensions (Step 2)"));
+    m_resizeAction->setStatusTip(QStringLiteral("Resize image dimensions"));
+    connect(m_resizeAction, &QAction::triggered, this, &MainWindow::resizeImage);
 
     m_rotateCcwAction = new QAction(QStringLiteral("Rotate 90 deg &CCW"), this);
     m_rotateCcwAction->setIconText(QStringLiteral("Rot CCW"));
-    m_rotateCcwAction->setStatusTip(QStringLiteral("Rotate image 90 degrees counter-clockwise "
-                                                   "(Step 2)"));
+    m_rotateCcwAction->setStatusTip(QStringLiteral("Rotate image 90 degrees counter-clockwise"));
+    connect(m_rotateCcwAction, &QAction::triggered, this, &MainWindow::rotateImageCCW);
 
     m_rotateCwAction = new QAction(QStringLiteral("Rotate 90 deg C&W"), this);
     m_rotateCwAction->setIconText(QStringLiteral("Rot CW"));
-    m_rotateCwAction->setStatusTip(QStringLiteral("Rotate image 90 degrees clockwise (Step 2)"));
+    m_rotateCwAction->setStatusTip(QStringLiteral("Rotate image 90 degrees clockwise"));
+    connect(m_rotateCwAction, &QAction::triggered, this, &MainWindow::rotateImageCW);
 
     m_flipHorizontalAction = new QAction(QStringLiteral("Flip &Horizontal"), this);
     m_flipHorizontalAction->setIconText(QStringLiteral("Flip H"));
-    m_flipHorizontalAction->setStatusTip(QStringLiteral("Flip image horizontally (Step 2)"));
+    m_flipHorizontalAction->setStatusTip(QStringLiteral("Flip image horizontally"));
+    connect(m_flipHorizontalAction, &QAction::triggered, this, &MainWindow::flipImageHorizontal);
 
     m_flipVerticalAction = new QAction(QStringLiteral("Flip &Vertical"), this);
     m_flipVerticalAction->setIconText(QStringLiteral("Flip V"));
-    m_flipVerticalAction->setStatusTip(QStringLiteral("Flip image vertically (Step 2)"));
+    m_flipVerticalAction->setStatusTip(QStringLiteral("Flip image vertically"));
+    connect(m_flipVerticalAction, &QAction::triggered, this, &MainWindow::flipImageVertical);
 
     // View actions
     m_zoomInAction = new QAction(QStringLiteral("Zoom &In"), this);
     m_zoomInAction->setIconText(QStringLiteral("Zoom +"));
     m_zoomInAction->setShortcut(QKeySequence::ZoomIn);
-    m_zoomInAction->setStatusTip(QStringLiteral("Zoom in on the canvas (Step 2)"));
+    m_zoomInAction->setStatusTip(QStringLiteral("Zoom in on the canvas"));
+    connect(m_zoomInAction, &QAction::triggered, m_canvas, &ImageCanvas::zoomIn);
 
     m_zoomOutAction = new QAction(QStringLiteral("Zoom &Out"), this);
     m_zoomOutAction->setIconText(QStringLiteral("Zoom -"));
     m_zoomOutAction->setShortcut(QKeySequence::ZoomOut);
-    m_zoomOutAction->setStatusTip(QStringLiteral("Zoom out of the canvas (Step 2)"));
+    m_zoomOutAction->setStatusTip(QStringLiteral("Zoom out of the canvas"));
+    connect(m_zoomOutAction, &QAction::triggered, m_canvas, &ImageCanvas::zoomOut);
 
     m_actualSizeAction = new QAction(QStringLiteral("&Actual Size (100%)"), this);
     m_actualSizeAction->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_0));
-    m_actualSizeAction->setStatusTip(QStringLiteral("Display image at 100% scale (Step 2)"));
+    m_actualSizeAction->setStatusTip(QStringLiteral("Display image at 100% scale"));
+    connect(m_actualSizeAction, &QAction::triggered, m_canvas, &ImageCanvas::resetZoom);
 
     m_fitToWindowAction = new QAction(QStringLiteral("&Fit to Window"), this);
     m_fitToWindowAction->setIconText(QStringLiteral("Fit"));
     m_fitToWindowAction->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_1));
-    m_fitToWindowAction->setStatusTip(QStringLiteral("Scale image to fit the viewport (Step 2)"));
+    m_fitToWindowAction->setStatusTip(QStringLiteral("Scale image to fit the viewport"));
+    connect(m_fitToWindowAction, &QAction::triggered, m_canvas, &ImageCanvas::fitToWindow);
 
     m_compareAction = new QAction(QStringLiteral("&Compare with Original"), this);
     m_compareAction->setIconText(QStringLiteral("Compare"));
@@ -261,6 +308,31 @@ void MainWindow::setupToolBars() {
     m_mainToolBar->addSeparator();
     m_mainToolBar->addAction(m_compareAction);
 
+    // Contextual Crop toolbar (shown when Crop tool is active).
+    m_cropToolBar = addToolBar(QStringLiteral("Crop Options"));
+    m_cropToolBar->setObjectName(QStringLiteral("CropToolBar"));
+    m_cropToolBar->setMovable(true);
+
+    m_cropToolBar->addWidget(new QLabel(QStringLiteral(" Aspect: "), m_cropToolBar));
+
+    m_cropAspectCombo = new QComboBox(m_cropToolBar);
+    m_cropAspectCombo->addItem(QStringLiteral("Free"), PresetFree);
+    m_cropAspectCombo->addItem(QStringLiteral("Original"), PresetOriginal);
+    m_cropAspectCombo->addItem(QStringLiteral("1:1 (Square)"), PresetSquare);
+    m_cropAspectCombo->addItem(QStringLiteral("4:3"), Preset4x3);
+    m_cropAspectCombo->addItem(QStringLiteral("3:2"), Preset3x2);
+    m_cropAspectCombo->addItem(QStringLiteral("16:9"), Preset16x9);
+    m_cropAspectCombo->addItem(QStringLiteral("9:16"), Preset9x16);
+    connect(m_cropAspectCombo, QOverload<int>::of(&QComboBox::currentIndexChanged), this,
+            &MainWindow::onCropAspectPresetChanged);
+    m_cropToolBar->addWidget(m_cropAspectCombo);
+
+    m_cropToolBar->addSeparator();
+    m_cropToolBar->addAction(m_applyCropAction);
+    m_cropToolBar->addAction(m_cancelCropAction);
+    m_cropToolBar->setVisible(false);
+
+    // Left Tools toolbar.
     m_toolsToolBar = new QToolBar(QStringLiteral("Tools"), this);
     m_toolsToolBar->setObjectName(QStringLiteral("ToolsToolBar"));
     m_toolsToolBar->setMovable(true);
@@ -324,6 +396,8 @@ void MainWindow::setupMenus() {
     editMenu->addAction(m_redoAction);
     editMenu->addSeparator();
     editMenu->addAction(m_cropToolAction);
+    editMenu->addAction(m_applyCropAction);
+    editMenu->addAction(m_cancelCropAction);
     editMenu->addAction(m_resizeAction);
     editMenu->addSeparator();
     editMenu->addAction(m_rotateCcwAction);
@@ -363,12 +437,16 @@ void MainWindow::setupMenus() {
 }
 
 void MainWindow::setupStatusBar() {
+    m_cursorStatusLabel = new QLabel(QStringLiteral("Pos: -"), this);
+    m_cursorStatusLabel->setMinimumWidth(145);
+
     m_resolutionStatusLabel = new QLabel(QStringLiteral("Resolution: -"), this);
     m_resolutionStatusLabel->setMinimumWidth(140);
 
-    m_zoomStatusLabel = new QLabel(QStringLiteral("Zoom: 100%"), this);
+    m_zoomStatusLabel = new QLabel(QStringLiteral("Zoom: -"), this);
     m_zoomStatusLabel->setMinimumWidth(85);
 
+    statusBar()->addPermanentWidget(m_cursorStatusLabel);
     statusBar()->addPermanentWidget(m_resolutionStatusLabel);
     statusBar()->addPermanentWidget(m_zoomStatusLabel);
     statusBar()->showMessage(QStringLiteral("Ready"));
@@ -404,8 +482,10 @@ bool MainWindow::openImageFile(const QString& filePath) {
         return false;
     }
 
-    m_canvas->setZoomFactor(1.0);
+    m_panToolAction->setChecked(true);
+    m_canvas->setToolMode(ImageCanvas::ToolMode::Pan);
     m_canvas->setImage(m_document.image());
+    m_canvas->fitToWindow();
 
     updateUiState();
     updateWindowTitle();
@@ -474,14 +554,176 @@ void MainWindow::closeImage() {
         return;
     }
 
+    m_panToolAction->setChecked(true);
+    m_canvas->setToolMode(ImageCanvas::ToolMode::Pan);
     m_document.clear();
-    m_canvas->setZoomFactor(1.0);
+    m_canvas->resetZoom();
     m_canvas->setImage(QImage());
 
     updateUiState();
     updateWindowTitle();
     updateDocumentInfo();
+    m_cursorStatusLabel->setText(QStringLiteral("Pos: -"));
     statusBar()->showMessage(QStringLiteral("Image closed"), 3000);
+}
+
+void MainWindow::undoEdit() {
+    if (!m_document.canUndo()) {
+        return;
+    }
+
+    const QString actionName = m_document.undoText();
+    if (!m_document.undo()) {
+        return;
+    }
+
+    m_canvas->setImage(m_document.image());
+    updateUiState();
+    updateWindowTitle();
+    updateDocumentInfo();
+    statusBar()->showMessage(QStringLiteral("Undid: %1").arg(actionName), 3000);
+}
+
+void MainWindow::redoEdit() {
+    if (!m_document.canRedo()) {
+        return;
+    }
+
+    const QString actionName = m_document.redoText();
+    if (!m_document.redo()) {
+        return;
+    }
+
+    m_canvas->setImage(m_document.image());
+    updateUiState();
+    updateWindowTitle();
+    updateDocumentInfo();
+    statusBar()->showMessage(QStringLiteral("Redid: %1").arg(actionName), 3000);
+}
+
+void MainWindow::resizeImage() {
+    if (m_document.isEmpty()) {
+        return;
+    }
+
+    ResizeDialog dialog(m_document.image().size(), this);
+    if (dialog.exec() != QDialog::Accepted) {
+        return;
+    }
+
+    const QSize targetSize = dialog.targetSize();
+    if (targetSize == m_document.image().size()) {
+        return;
+    }
+
+    const QImage resized =
+        ImageTransform::resize(m_document.image(), targetSize, dialog.transformationMode());
+    commitImageEdit(resized, QStringLiteral("Resize"));
+}
+
+void MainWindow::rotateImageCCW() {
+    if (m_document.isEmpty()) {
+        return;
+    }
+
+    commitImageEdit(ImageTransform::rotate90CCW(m_document.image()),
+                    QStringLiteral("Rotate 90 deg CCW"));
+}
+
+void MainWindow::rotateImageCW() {
+    if (m_document.isEmpty()) {
+        return;
+    }
+
+    commitImageEdit(ImageTransform::rotate90CW(m_document.image()),
+                    QStringLiteral("Rotate 90 deg CW"));
+}
+
+void MainWindow::flipImageHorizontal() {
+    if (m_document.isEmpty()) {
+        return;
+    }
+
+    commitImageEdit(ImageTransform::flipHorizontal(m_document.image()),
+                    QStringLiteral("Flip Horizontal"));
+}
+
+void MainWindow::flipImageVertical() {
+    if (m_document.isEmpty()) {
+        return;
+    }
+
+    commitImageEdit(ImageTransform::flipVertical(m_document.image()),
+                    QStringLiteral("Flip Vertical"));
+}
+
+void MainWindow::applyCrop(const QRect& cropRect) {
+    if (m_document.isEmpty() || !cropRect.isValid() || cropRect.isEmpty()) {
+        return;
+    }
+
+    const QImage cropped = ImageTransform::crop(m_document.image(), cropRect);
+    if (cropped.size() == m_document.image().size()) {
+        return;
+    }
+
+    m_panToolAction->setChecked(true);
+    m_canvas->setToolMode(ImageCanvas::ToolMode::Pan);
+    commitImageEdit(cropped, QStringLiteral("Crop"));
+    m_canvas->fitToWindow();
+}
+
+void MainWindow::onToolModeChanged() {
+    const bool cropActive = m_cropToolAction->isChecked() && !m_document.isEmpty();
+    m_canvas->setToolMode(cropActive ? ImageCanvas::ToolMode::Crop : ImageCanvas::ToolMode::Pan);
+    m_cropToolBar->setVisible(cropActive);
+
+    if (cropActive) {
+        m_canvas->setCropAspectRatio(resolveCropAspectRatio(m_cropAspectCombo->currentIndex()));
+        statusBar()->showMessage(
+            QStringLiteral("Crop mode: drag to select area, Enter or double-click to apply, Esc to "
+                           "cancel"),
+            5000);
+    }
+
+    updateUiState();
+}
+
+void MainWindow::onCropAspectPresetChanged(int index) {
+    m_canvas->setCropAspectRatio(resolveCropAspectRatio(index));
+}
+
+void MainWindow::onCanvasZoomChanged(double zoomFactor) {
+    updateZoomIndicators(zoomFactor);
+}
+
+void MainWindow::onCropSelectionChanged(const QRect& cropRect) {
+    const bool hasSelection = cropRect.isValid() && !cropRect.isEmpty();
+    m_applyCropAction->setEnabled(hasSelection);
+    m_cancelCropAction->setEnabled(hasSelection);
+
+    if (hasSelection) {
+        m_cursorStatusLabel->setText(
+            QStringLiteral("Crop: %1 x %2").arg(cropRect.width()).arg(cropRect.height()));
+    } else {
+        m_cursorStatusLabel->setText(QStringLiteral("Pos: -"));
+    }
+}
+
+void MainWindow::onCursorImagePositionChanged(const QPoint& imagePos, bool insideImage) {
+    if (m_canvas->hasCropSelection()) {
+        const QRect r = m_canvas->cropRect();
+        m_cursorStatusLabel->setText(
+            QStringLiteral("Crop: %1 x %2").arg(r.width()).arg(r.height()));
+        return;
+    }
+
+    if (insideImage) {
+        m_cursorStatusLabel->setText(
+            QStringLiteral("Pos: %1, %2").arg(imagePos.x()).arg(imagePos.y()));
+    } else {
+        m_cursorStatusLabel->setText(QStringLiteral("Pos: -"));
+    }
 }
 
 void MainWindow::showSettingsDialog() {
@@ -508,6 +750,7 @@ void MainWindow::resetWindowLayout() {
     if (!m_defaultWindowState.isEmpty()) {
         restoreState(m_defaultWindowState);
     }
+    m_cropToolBar->setVisible(m_cropToolAction->isChecked() && !m_document.isEmpty());
     statusBar()->showMessage(QStringLiteral("Layout restored to default"), 3000);
 }
 
@@ -520,6 +763,19 @@ void MainWindow::openEffectPanel(EffectsPanel::EffectType effect) {
 void MainWindow::openCurvesPanel() {
     m_curvesDock->show();
     m_curvesDock->raise();
+}
+
+void MainWindow::commitImageEdit(const QImage& editedImage, const QString& description) {
+    if (editedImage.isNull()) {
+        return;
+    }
+
+    m_document.applyEdit(editedImage, description);
+    m_canvas->setImage(m_document.image());
+    updateUiState();
+    updateWindowTitle();
+    updateDocumentInfo();
+    statusBar()->showMessage(QStringLiteral("Applied: %1").arg(description), 3000);
 }
 
 bool MainWindow::maybeSave() {
@@ -549,20 +805,37 @@ void MainWindow::updateUiState() {
     m_effectsPanel->setControlsEnabled(hasImage);
     m_curvesPanel->setControlsEnabled(hasImage);
 
-    // Actions belonging to Steps 2 and 6 remain disabled until their logic is implemented.
-    m_undoAction->setEnabled(false);
-    m_redoAction->setEnabled(false);
-    m_panToolAction->setEnabled(false);
-    m_cropToolAction->setEnabled(false);
-    m_resizeAction->setEnabled(false);
-    m_rotateCcwAction->setEnabled(false);
-    m_rotateCwAction->setEnabled(false);
-    m_flipHorizontalAction->setEnabled(false);
-    m_flipVerticalAction->setEnabled(false);
-    m_zoomInAction->setEnabled(false);
-    m_zoomOutAction->setEnabled(false);
-    m_actualSizeAction->setEnabled(false);
-    m_fitToWindowAction->setEnabled(false);
+    // Undo / Redo with dynamic action descriptions.
+    const bool canUndo = m_document.canUndo();
+    const bool canRedo = m_document.canRedo();
+    m_undoAction->setEnabled(canUndo);
+    m_redoAction->setEnabled(canRedo);
+    m_undoAction->setText(canUndo ? QStringLiteral("&Undo %1").arg(m_document.undoText())
+                                  : QStringLiteral("&Undo"));
+    m_redoAction->setText(canRedo ? QStringLiteral("&Redo %1").arg(m_document.redoText())
+                                  : QStringLiteral("&Redo"));
+
+    // Basic tools & navigation (Step 2).
+    m_panToolAction->setEnabled(hasImage);
+    m_cropToolAction->setEnabled(hasImage);
+    m_resizeAction->setEnabled(hasImage);
+    m_rotateCcwAction->setEnabled(hasImage);
+    m_rotateCwAction->setEnabled(hasImage);
+    m_flipHorizontalAction->setEnabled(hasImage);
+    m_flipVerticalAction->setEnabled(hasImage);
+
+    m_zoomInAction->setEnabled(hasImage);
+    m_zoomOutAction->setEnabled(hasImage);
+    m_actualSizeAction->setEnabled(hasImage);
+    m_fitToWindowAction->setEnabled(hasImage);
+
+    const bool cropActive = hasImage && m_cropToolAction->isChecked();
+    m_cropToolBar->setVisible(cropActive);
+    const bool hasSelection = cropActive && m_canvas->hasCropSelection();
+    m_applyCropAction->setEnabled(hasSelection);
+    m_cancelCropAction->setEnabled(hasSelection);
+
+    // Compare remains disabled until Step 6.
     m_compareAction->setEnabled(false);
 }
 
@@ -591,13 +864,49 @@ void MainWindow::updateDocumentInfo() {
 
     const QImage& image = m_document.image();
     const double zoomFactor = m_canvas->zoomFactor();
-    const int zoomPercent = static_cast<int>(std::lround(zoomFactor * 100.0));
 
     m_infoPanel->updateInfo(image, m_document.filePath(), zoomFactor);
     m_resolutionStatusLabel->setText(
         QStringLiteral("Resolution: %1 x %2").arg(image.width()).arg(image.height()));
+    updateZoomIndicators(zoomFactor);
+}
+
+void MainWindow::updateZoomIndicators(double zoomFactor) {
+    if (m_document.isEmpty()) {
+        m_zoomStatusLabel->setText(QStringLiteral("Zoom: -"));
+        m_zoomToolBarLabel->setText(QStringLiteral(" - "));
+        return;
+    }
+
+    const int zoomPercent = static_cast<int>(std::lround(zoomFactor * 100.0));
+    m_infoPanel->setZoomFactor(zoomFactor);
     m_zoomStatusLabel->setText(QStringLiteral("Zoom: %1%").arg(zoomPercent));
     m_zoomToolBarLabel->setText(QStringLiteral(" %1% ").arg(zoomPercent));
+}
+
+double MainWindow::resolveCropAspectRatio(int presetIndex) const {
+    const int preset = m_cropAspectCombo->itemData(presetIndex).toInt();
+    switch (preset) {
+        case PresetOriginal:
+            if (!m_document.isEmpty() && m_document.image().height() > 0) {
+                return static_cast<double>(m_document.image().width()) /
+                       static_cast<double>(m_document.image().height());
+            }
+            return 0.0;
+        case PresetSquare:
+            return 1.0;
+        case Preset4x3:
+            return 4.0 / 3.0;
+        case Preset3x2:
+            return 3.0 / 2.0;
+        case Preset16x9:
+            return 16.0 / 9.0;
+        case Preset9x16:
+            return 9.0 / 16.0;
+        case PresetFree:
+        default:
+            return 0.0;
+    }
 }
 
 void MainWindow::restoreWindowLayout() {

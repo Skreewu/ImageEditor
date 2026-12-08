@@ -14,8 +14,12 @@ find_package(Qt6 REQUIRED COMPONENTS Core Gui Widgets Concurrent)
 add_library(ImageEditorCore STATIC
     src/core/ImageDocument.cpp
     src/core/ImageDocument.h
+    src/core/ImageHistory.cpp
+    src/core/ImageHistory.h
     src/core/ImageProcessor.cpp
     src/core/ImageProcessor.h
+    src/core/ImageTransform.cpp
+    src/core/ImageTransform.h
 )
 
 target_include_directories(ImageEditorCore
@@ -36,6 +40,8 @@ add_executable(ImageEditor WIN32 MACOSX_BUNDLE
     src/ui/ImageCanvas.h
     src/ui/MainWindow.cpp
     src/ui/MainWindow.h
+    src/ui/dialogs/ResizeDialog.cpp
+    src/ui/dialogs/ResizeDialog.h
     src/ui/panels/CurvesPanel.cpp
     src/ui/panels/CurvesPanel.h
     src/ui/panels/EffectsPanel.cpp
