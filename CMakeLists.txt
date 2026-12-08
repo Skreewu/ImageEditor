@@ -24,6 +24,8 @@ add_library(ImageEditorCore STATIC
     src/core/curves/CurveModel.h
     src/core/curves/CurvesProcessor.cpp
     src/core/curves/CurvesProcessor.h
+    src/core/filters/ChromaticAberrationFilter.cpp
+    src/core/filters/ChromaticAberrationFilter.h
 )
 
 target_include_directories(ImageEditorCore
@@ -52,6 +54,8 @@ add_executable(ImageEditor WIN32 MACOSX_BUNDLE
     src/ui/curves/MovablePoint.h
     src/ui/dialogs/ResizeDialog.cpp
     src/ui/dialogs/ResizeDialog.h
+    src/ui/filters/ChromaticAberrationWidget.cpp
+    src/ui/filters/ChromaticAberrationWidget.h
     src/ui/panels/EffectsPanel.cpp
     src/ui/panels/EffectsPanel.h
     src/ui/panels/ImageInfoPanel.cpp

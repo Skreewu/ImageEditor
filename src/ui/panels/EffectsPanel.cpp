@@ -1,11 +1,16 @@
 #include "ui/panels/EffectsPanel.h"
 
+#include "core/filters/ChromaticAberrationFilter.h"
+#include "ui/filters/ChromaticAberrationWidget.h"
+
 #include <QCheckBox>
 #include <QComboBox>
+#include <QFrame>
 #include <QGroupBox>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QPushButton>
+#include <QScrollArea>
 #include <QStackedWidget>
 #include <QVBoxLayout>
 
@@ -25,24 +30,36 @@ EffectsPanel::EffectsPanel(QWidget* parent) : QWidget(parent) {
     rootLayout->addWidget(m_effectSelector);
 
     m_pagesStack = new QStackedWidget(this);
-    m_pagesStack->addWidget(createEffectPlaceholderPage(
-        QStringLiteral("Chromatic Aberration"),
-        QStringLiteral("Per-channel R/G/B shift controls along X and Y axes will be added here.")));
+
+    m_chromaticWidget = new ChromaticAberrationWidget(m_pagesStack);
+    connect(m_chromaticWidget, &ChromaticAberrationWidget::parametersChanged, this, [this]() {
+        updateButtonStates();
+        if (!m_suppressSignals) {
+            emit previewChanged();
+        }
+    });
+
+    m_pagesStack->addWidget(m_chromaticWidget);
     m_pagesStack->addWidget(createEffectPlaceholderPage(
         QStringLiteral("Pixel Sorting"),
-        QStringLiteral("Brightness threshold and sorting direction controls will be added here.")));
+        QStringLiteral("Brightness threshold and sorting direction controls will be added in "
+                       "Step 4.2.")));
     m_pagesStack->addWidget(createEffectPlaceholderPage(
         QStringLiteral("Grayscale & Dithering"),
         QStringLiteral("Grayscale conversion and error-diffusion dithering options will be added "
-                       "here.")));
+                       "in Step 4.3.")));
     m_pagesStack->addWidget(createEffectPlaceholderPage(
         QStringLiteral("VHS Effect"),
-        QStringLiteral("Scanline offset and digital noise controls will be added here.")));
-    rootLayout->addWidget(m_pagesStack, 1);
+        QStringLiteral("Scanline offset and digital noise controls will be added in Step 4.4.")));
+
+    auto* scrollArea = new QScrollArea(this);
+    scrollArea->setWidgetResizable(true);
+    scrollArea->setFrameShape(QFrame::NoFrame);
+    scrollArea->setWidget(m_pagesStack);
+    rootLayout->addWidget(scrollArea, 1);
 
     m_livePreviewCheckBox = new QCheckBox(QStringLiteral("Live Preview"), this);
     m_livePreviewCheckBox->setChecked(true);
-    m_livePreviewCheckBox->setEnabled(false);
     rootLayout->addWidget(m_livePreviewCheckBox);
 
     auto* buttonLayout = new QHBoxLayout();
@@ -50,8 +67,6 @@ EffectsPanel::EffectsPanel(QWidget* parent) : QWidget(parent) {
 
     m_resetButton = new QPushButton(QStringLiteral("Reset"), this);
     m_applyButton = new QPushButton(QStringLiteral("Apply"), this);
-    m_resetButton->setEnabled(false);
-    m_applyButton->setEnabled(false);
 
     buttonLayout->addWidget(m_resetButton);
     buttonLayout->addWidget(m_applyButton);
@@ -63,12 +78,25 @@ EffectsPanel::EffectsPanel(QWidget* parent) : QWidget(parent) {
                     return;
                 }
                 m_pagesStack->setCurrentIndex(index);
+                updateButtonStates();
                 emit effectSelected(static_cast<EffectType>(index));
+                if (!m_suppressSignals) {
+                    emit previewChanged();
+                }
             });
 
-    connect(m_applyButton, &QPushButton::clicked, this,
-            [this]() { emit applyRequested(currentEffect()); });
-    connect(m_resetButton, &QPushButton::clicked, this, &EffectsPanel::resetRequested);
+    connect(m_livePreviewCheckBox, &QCheckBox::toggled, this, [this]() {
+        if (!m_suppressSignals) {
+            emit previewChanged();
+        }
+    });
+
+    connect(m_resetButton, &QPushButton::clicked, this, &EffectsPanel::resetCurrentEffect);
+    connect(m_applyButton, &QPushButton::clicked, this, [this]() {
+        if (m_documentLoaded && hasPendingChanges()) {
+            emit applyRequested();
+        }
+    });
 
     setControlsEnabled(false);
 }
@@ -84,10 +112,67 @@ EffectsPanel::EffectType EffectsPanel::currentEffect() const {
     return static_cast<EffectType>(m_effectSelector->currentIndex());
 }
 
+QString EffectsPanel::currentEffectName() const {
+    return m_effectSelector->currentText();
+}
+
+bool EffectsPanel::isLivePreviewEnabled() const {
+    return m_livePreviewCheckBox->isChecked();
+}
+
+bool EffectsPanel::hasPendingChanges() const {
+    switch (currentEffect()) {
+        case EffectType::ChromaticAberration:
+            return !m_chromaticWidget->isIdentity();
+        case EffectType::PixelSorting:
+        case EffectType::GrayscaleDithering:
+        case EffectType::Vhs:
+            return false;
+    }
+    return false;
+}
+
+ImageProcessor::FilterOperation EffectsPanel::createCurrentOperation() const {
+    switch (currentEffect()) {
+        case EffectType::ChromaticAberration: {
+            const ChromaticAberrationFilter::Params params = m_chromaticWidget->params();
+            return [params](const QImage& src) {
+                return ChromaticAberrationFilter::apply(src, params);
+            };
+        }
+        case EffectType::PixelSorting:
+        case EffectType::GrayscaleDithering:
+        case EffectType::Vhs:
+            return {};
+    }
+    return {};
+}
+
+void EffectsPanel::resetCurrentEffect() {
+    switch (currentEffect()) {
+        case EffectType::ChromaticAberration:
+            m_chromaticWidget->reset();
+            break;
+        case EffectType::PixelSorting:
+        case EffectType::GrayscaleDithering:
+        case EffectType::Vhs:
+            break;
+    }
+    updateButtonStates();
+}
+
+void EffectsPanel::resetAllEffectsSilently() {
+    m_suppressSignals = true;
+    m_chromaticWidget->resetSilently();
+    m_suppressSignals = false;
+    updateButtonStates();
+}
+
 void EffectsPanel::setControlsEnabled(bool enabled) {
+    m_documentLoaded = enabled;
     m_effectSelector->setEnabled(enabled);
     m_pagesStack->setEnabled(enabled);
-    // Live Preview, Apply and Reset stay disabled until filter algorithms are wired in Step 4.
+    updateButtonStates();
 }
 
 QWidget* EffectsPanel::createEffectPlaceholderPage(const QString& title,
@@ -107,4 +192,17 @@ QWidget* EffectsPanel::createEffectPlaceholderPage(const QString& title,
 
     layout->addWidget(groupBox);
     return page;
+}
+
+bool EffectsPanel::isCurrentEffectImplemented() const {
+    return currentEffect() == EffectType::ChromaticAberration;
+}
+
+void EffectsPanel::updateButtonStates() {
+    const bool implemented = m_documentLoaded && isCurrentEffectImplemented();
+    const bool pending = implemented && hasPendingChanges();
+
+    m_livePreviewCheckBox->setEnabled(implemented);
+    m_resetButton->setEnabled(pending);
+    m_applyButton->setEnabled(pending);
 }

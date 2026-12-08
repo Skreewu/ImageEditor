@@ -374,6 +374,11 @@ void MainWindow::setupDockPanels() {
     m_effectsDock->setAllowedAreas(Qt::LeftDockWidgetArea | Qt::RightDockWidgetArea);
     m_effectsDock->setWidget(m_effectsPanel);
 
+    connect(m_effectsPanel, &EffectsPanel::previewChanged, this,
+            &MainWindow::onEffectsPreviewChanged);
+    connect(m_effectsPanel, &EffectsPanel::applyRequested, this,
+            &MainWindow::onEffectsApplyRequested);
+
     m_curvesPanel = new CurvesPanel(this);
     m_curvesDock = new QDockWidget(QStringLiteral("Color Curves"), this);
     m_curvesDock->setObjectName(QStringLiteral("CurvesDockWidget"));
@@ -505,7 +510,7 @@ bool MainWindow::openImageFile(const QString& filePath) {
         return false;
     }
 
-    invalidatePreviewAndResetCurves();
+    invalidatePreviewAndResetAdjustments();
 
     m_panToolAction->setChecked(true);
     m_canvas->setToolMode(ImageCanvas::ToolMode::Pan);
@@ -580,7 +585,7 @@ void MainWindow::closeImage() {
         return;
     }
 
-    invalidatePreviewAndResetCurves();
+    invalidatePreviewAndResetAdjustments();
 
     m_panToolAction->setChecked(true);
     m_canvas->setToolMode(ImageCanvas::ToolMode::Pan);
@@ -606,7 +611,7 @@ void MainWindow::undoEdit() {
         return;
     }
 
-    invalidatePreviewAndResetCurves();
+    invalidatePreviewAndResetAdjustments();
     m_canvas->setImage(m_document.image());
     updateUiState();
     updateWindowTitle();
@@ -625,7 +630,7 @@ void MainWindow::redoEdit() {
         return;
     }
 
-    invalidatePreviewAndResetCurves();
+    invalidatePreviewAndResetAdjustments();
     m_canvas->setImage(m_document.image());
     updateUiState();
     updateWindowTitle();
@@ -760,22 +765,8 @@ void MainWindow::onCursorImagePositionChanged(const QPoint& imagePos, bool insid
 }
 
 void MainWindow::onCurvesPreviewChanged() {
-    ++m_previewGeneration;
-
-    if (m_document.isEmpty() || !m_curvesPanel->isLivePreviewEnabled() ||
-        !m_curvesPanel->hasPendingChanges()) {
-        m_previewDirty = false;
-        m_cachedPreviewImage = QImage();
-        if (!m_document.isEmpty()) {
-            m_canvas->setImage(m_document.image());
-        }
-        return;
-    }
-
-    m_previewDirty = true;
-    if (!m_previewInFlight) {
-        startPendingCurvesPreview();
-    }
+    m_activePreviewSource = PreviewSource::Curves;
+    schedulePreview();
 }
 
 void MainWindow::onCurvesApplyRequested(const CurvesProcessor::CurvesLuts& luts) {
@@ -784,7 +775,8 @@ void MainWindow::onCurvesApplyRequested(const CurvesProcessor::CurvesLuts& luts)
     }
 
     QImage result;
-    if (!m_cachedPreviewImage.isNull() && m_cachedPreviewGeneration == m_previewGeneration) {
+    if (!m_cachedPreviewImage.isNull() && m_cachedPreviewGeneration == m_previewGeneration &&
+        m_cachedPreviewSource == PreviewSource::Curves) {
         result = m_cachedPreviewImage;
     } else {
         result = CurvesProcessor::applyCurves(m_document.image(), luts);
@@ -793,20 +785,46 @@ void MainWindow::onCurvesApplyRequested(const CurvesProcessor::CurvesLuts& luts)
     commitImageEdit(result, QStringLiteral("Color Curves"));
 }
 
+void MainWindow::onEffectsPreviewChanged() {
+    m_activePreviewSource = PreviewSource::Effects;
+    schedulePreview();
+}
+
+void MainWindow::onEffectsApplyRequested() {
+    if (m_document.isEmpty() || !m_effectsPanel->hasPendingChanges()) {
+        return;
+    }
+
+    QImage result;
+    if (!m_cachedPreviewImage.isNull() && m_cachedPreviewGeneration == m_previewGeneration &&
+        m_cachedPreviewSource == PreviewSource::Effects) {
+        result = m_cachedPreviewImage;
+    } else {
+        const ImageProcessor::FilterOperation op = m_effectsPanel->createCurrentOperation();
+        if (!op) {
+            return;
+        }
+        result = op(m_document.image());
+    }
+
+    commitImageEdit(result, m_effectsPanel->currentEffectName());
+}
+
 void MainWindow::onPreviewFinished() {
     m_previewInFlight = false;
     const QImage result = m_previewWatcher->result();
 
-    if (m_inFlightPreviewGeneration == m_previewGeneration && !m_document.isEmpty() &&
-        m_curvesPanel->isLivePreviewEnabled() && m_curvesPanel->hasPendingChanges() &&
+    if (m_inFlightPreviewGeneration == m_previewGeneration &&
+        m_inFlightPreviewSource == m_activePreviewSource && isActivePreviewWanted() &&
         !result.isNull()) {
         m_cachedPreviewImage = result;
         m_cachedPreviewGeneration = m_inFlightPreviewGeneration;
+        m_cachedPreviewSource = m_inFlightPreviewSource;
         m_canvas->setImage(result);
     }
 
     if (m_previewDirty) {
-        startPendingCurvesPreview();
+        startPendingPreview();
     }
 }
 
@@ -855,11 +873,13 @@ void MainWindow::openEffectPanel(EffectsPanel::EffectType effect) {
     m_effectsDock->show();
     m_effectsDock->raise();
     m_effectsPanel->selectEffect(effect);
+    onEffectsPreviewChanged();
 }
 
 void MainWindow::openCurvesPanel() {
     m_curvesDock->show();
     m_curvesDock->raise();
+    onCurvesPreviewChanged();
 }
 
 void MainWindow::commitImageEdit(const QImage& editedImage, const QString& description) {
@@ -867,7 +887,7 @@ void MainWindow::commitImageEdit(const QImage& editedImage, const QString& descr
         return;
     }
 
-    invalidatePreviewAndResetCurves();
+    invalidatePreviewAndResetAdjustments();
     m_document.applyEdit(editedImage, description);
     m_canvas->setImage(m_document.image());
     updateUiState();
@@ -877,8 +897,10 @@ void MainWindow::commitImageEdit(const QImage& editedImage, const QString& descr
     statusBar()->showMessage(QStringLiteral("Applied: %1").arg(description), 3000);
 }
 
-void MainWindow::invalidatePreviewAndResetCurves() {
+void MainWindow::invalidatePreviewAndResetAdjustments() {
     ++m_previewGeneration;
+    m_activePreviewSource = PreviewSource::None;
+    m_cachedPreviewSource = PreviewSource::None;
     m_previewDirty = false;
     m_cachedPreviewImage = QImage();
     m_cachedPreviewGeneration = 0;
@@ -886,11 +908,45 @@ void MainWindow::invalidatePreviewAndResetCurves() {
     if (m_curvesPanel) {
         m_curvesPanel->resetAllCurvesSilently();
     }
+    if (m_effectsPanel) {
+        m_effectsPanel->resetAllEffectsSilently();
+    }
 }
 
-void MainWindow::startPendingCurvesPreview() {
-    if (!m_previewDirty || m_document.isEmpty() || !m_curvesPanel->isLivePreviewEnabled() ||
-        !m_curvesPanel->hasPendingChanges()) {
+void MainWindow::schedulePreview() {
+    ++m_previewGeneration;
+
+    if (!isActivePreviewWanted()) {
+        m_previewDirty = false;
+        m_cachedPreviewImage = QImage();
+        m_cachedPreviewSource = PreviewSource::None;
+        if (!m_document.isEmpty()) {
+            m_canvas->setImage(m_document.image());
+        }
+        return;
+    }
+
+    m_previewDirty = true;
+    if (!m_previewInFlight) {
+        startPendingPreview();
+    }
+}
+
+void MainWindow::startPendingPreview() {
+    if (!m_previewDirty || !isActivePreviewWanted()) {
+        m_previewDirty = false;
+        return;
+    }
+
+    ImageProcessor::FilterOperation operation;
+    if (m_activePreviewSource == PreviewSource::Curves) {
+        const CurvesProcessor::CurvesLuts luts = m_curvesPanel->currentLuts();
+        operation = [luts](const QImage& img) { return CurvesProcessor::applyCurves(img, luts); };
+    } else if (m_activePreviewSource == PreviewSource::Effects) {
+        operation = m_effectsPanel->createCurrentOperation();
+    }
+
+    if (!operation) {
         m_previewDirty = false;
         return;
     }
@@ -898,11 +954,28 @@ void MainWindow::startPendingCurvesPreview() {
     m_previewDirty = false;
     m_previewInFlight = true;
     m_inFlightPreviewGeneration = m_previewGeneration;
+    m_inFlightPreviewSource = m_activePreviewSource;
 
     const QImage source = m_document.image();
-    const CurvesProcessor::CurvesLuts luts = m_curvesPanel->currentLuts();
-    m_previewWatcher->setFuture(m_processor.processAsync(
-        source, [luts](const QImage& img) { return CurvesProcessor::applyCurves(img, luts); }));
+    m_previewWatcher->setFuture(m_processor.processAsync(source, operation));
+}
+
+bool MainWindow::isActivePreviewWanted() const {
+    if (m_document.isEmpty()) {
+        return false;
+    }
+
+    if (m_activePreviewSource == PreviewSource::Curves) {
+        return m_curvesPanel && m_curvesPanel->isLivePreviewEnabled() &&
+               m_curvesPanel->hasPendingChanges();
+    }
+
+    if (m_activePreviewSource == PreviewSource::Effects) {
+        return m_effectsPanel && m_effectsPanel->isLivePreviewEnabled() &&
+               m_effectsPanel->hasPendingChanges();
+    }
+
+    return false;
 }
 
 void MainWindow::refreshCurvesHistograms() {
