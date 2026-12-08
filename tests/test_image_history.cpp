@@ -11,9 +11,9 @@
 namespace {
 
 QImage makeSolidImage(int width, int height, const QColor& color) {
-    QImage img(width, height, QImage::Format_ARGB32);
-    img.fill(color);
-    return img;
+    QImage image(width, height, QImage::Format_ARGB32);
+    image.fill(color);
+    return image;
 }
 
 } // namespace
@@ -125,34 +125,34 @@ private slots:
         const QImage original = makeSolidImage(6, 4, QColor(12, 34, 56, 200));
         QVERIFY(original.save(filePath));
 
-        ImageDocument doc;
-        QVERIFY(doc.isEmpty());
-        QVERIFY(doc.loadFromFile(filePath));
-        QVERIFY(!doc.isEmpty());
-        QVERIFY(!doc.isModified());
-        QCOMPARE(doc.filePath(), filePath);
-        QCOMPARE(doc.image().size(), QSize(6, 4));
-        QCOMPARE(doc.image().format(), QImage::Format_ARGB32);
+        ImageDocument document;
+        QVERIFY(document.isEmpty());
+        QVERIFY(document.loadFromFile(filePath));
+        QVERIFY(!document.isEmpty());
+        QVERIFY(!document.isModified());
+        QCOMPARE(document.filePath(), filePath);
+        QCOMPARE(document.image().size(), QSize(6, 4));
+        QCOMPARE(document.image().format(), QImage::Format_ARGB32);
 
         const QImage edited = makeSolidImage(6, 4, QColor(200, 100, 50, 255));
-        doc.applyEdit(edited, QStringLiteral("Fill"));
-        QVERIFY(doc.isModified());
-        QCOMPARE(doc.originalImage().pixelColor(0, 0), QColor(12, 34, 56, 200));
-        QCOMPARE(doc.image().pixelColor(0, 0), QColor(200, 100, 50, 255));
+        document.applyEdit(edited, QStringLiteral("Fill"));
+        QVERIFY(document.isModified());
+        QCOMPARE(document.originalImage().pixelColor(0, 0), QColor(12, 34, 56, 200));
+        QCOMPARE(document.image().pixelColor(0, 0), QColor(200, 100, 50, 255));
 
-        const QString outPath = tempDir.filePath(QStringLiteral("saved.png"));
-        QVERIFY(doc.saveToFile(outPath));
-        QVERIFY(!doc.isModified());
-        QCOMPARE(doc.filePath(), outPath);
+        const QString savedFilePath = tempDir.filePath(QStringLiteral("saved.png"));
+        QVERIFY(document.saveToFile(savedFilePath));
+        QVERIFY(!document.isModified());
+        QCOMPARE(document.filePath(), savedFilePath);
 
-        QImage reloaded(outPath);
+        QImage reloaded(savedFilePath);
         QCOMPARE(reloaded.size(), QSize(6, 4));
         QCOMPARE(reloaded.pixelColor(0, 0), QColor(200, 100, 50, 255));
 
-        doc.clear();
-        QVERIFY(doc.isEmpty());
-        QVERIFY(doc.originalImage().isNull());
-        QVERIFY(doc.filePath().isEmpty());
+        document.clear();
+        QVERIFY(document.isEmpty());
+        QVERIFY(document.originalImage().isNull());
+        QVERIFY(document.filePath().isEmpty());
     }
 };
 

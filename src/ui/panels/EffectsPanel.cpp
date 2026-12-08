@@ -135,9 +135,10 @@ bool EffectsPanel::hasPendingChanges() const {
 ImageProcessor::FilterOperation EffectsPanel::createCurrentOperation() const {
     switch (currentEffect()) {
         case EffectType::ChromaticAberration: {
-            const ChromaticAberrationFilter::Params params = m_chromaticWidget->params();
-            return [params](const QImage& src) {
-                return ChromaticAberrationFilter::apply(src, params);
+            const ChromaticAberrationFilter::Parameters parameters =
+                m_chromaticWidget->parameters();
+            return [parameters](const QImage& sourceImage) {
+                return ChromaticAberrationFilter::apply(sourceImage, parameters);
             };
         }
         case EffectType::PixelSorting:

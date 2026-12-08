@@ -333,17 +333,17 @@ void MainWindow::setupToolBars() {
 
     m_cropToolBar->addWidget(new QLabel(QStringLiteral(" Aspect: "), m_cropToolBar));
 
-    m_cropAspectCombo = new QComboBox(m_cropToolBar);
-    m_cropAspectCombo->addItem(QStringLiteral("Free"), PresetFree);
-    m_cropAspectCombo->addItem(QStringLiteral("Original"), PresetOriginal);
-    m_cropAspectCombo->addItem(QStringLiteral("1:1 (Square)"), PresetSquare);
-    m_cropAspectCombo->addItem(QStringLiteral("4:3"), Preset4x3);
-    m_cropAspectCombo->addItem(QStringLiteral("3:2"), Preset3x2);
-    m_cropAspectCombo->addItem(QStringLiteral("16:9"), Preset16x9);
-    m_cropAspectCombo->addItem(QStringLiteral("9:16"), Preset9x16);
-    connect(m_cropAspectCombo, QOverload<int>::of(&QComboBox::currentIndexChanged), this,
+    m_cropAspectComboBox = new QComboBox(m_cropToolBar);
+    m_cropAspectComboBox->addItem(QStringLiteral("Free"), PresetFree);
+    m_cropAspectComboBox->addItem(QStringLiteral("Original"), PresetOriginal);
+    m_cropAspectComboBox->addItem(QStringLiteral("1:1 (Square)"), PresetSquare);
+    m_cropAspectComboBox->addItem(QStringLiteral("4:3"), Preset4x3);
+    m_cropAspectComboBox->addItem(QStringLiteral("3:2"), Preset3x2);
+    m_cropAspectComboBox->addItem(QStringLiteral("16:9"), Preset16x9);
+    m_cropAspectComboBox->addItem(QStringLiteral("9:16"), Preset9x16);
+    connect(m_cropAspectComboBox, QOverload<int>::of(&QComboBox::currentIndexChanged), this,
             &MainWindow::onCropAspectPresetChanged);
-    m_cropToolBar->addWidget(m_cropAspectCombo);
+    m_cropToolBar->addWidget(m_cropAspectComboBox);
 
     m_cropToolBar->addSeparator();
     m_cropToolBar->addAction(m_applyCropAction);
@@ -485,11 +485,11 @@ void MainWindow::openImage() {
         return;
     }
 
-    const QString initialDir =
+    const QString initialDirectory =
         m_document.filePath().isEmpty() ? QString() : QFileInfo(m_document.filePath()).absolutePath();
 
     const QString filePath = QFileDialog::getOpenFileName(
-        this, QStringLiteral("Open Image"), initialDir,
+        this, QStringLiteral("Open Image"), initialDirectory,
         QStringLiteral("Images (*.png *.jpg *.jpeg *.bmp *.webp);;All Files (*)"));
 
     if (filePath.isEmpty()) {
@@ -717,7 +717,7 @@ void MainWindow::onToolModeChanged() {
     m_cropToolBar->setVisible(cropActive);
 
     if (cropActive) {
-        m_canvas->setCropAspectRatio(resolveCropAspectRatio(m_cropAspectCombo->currentIndex()));
+        m_canvas->setCropAspectRatio(resolveCropAspectRatio(m_cropAspectComboBox->currentIndex()));
         statusBar()->showMessage(
             QStringLiteral("Crop mode: drag to select area, Enter or double-click to apply, Esc to "
                            "cancel"),
@@ -750,9 +750,9 @@ void MainWindow::onCropSelectionChanged(const QRect& cropRect) {
 
 void MainWindow::onCursorImagePositionChanged(const QPoint& imagePos, bool insideImage) {
     if (m_canvas->hasCropSelection()) {
-        const QRect r = m_canvas->cropRect();
+        const QRect cropRect = m_canvas->cropRect();
         m_cursorStatusLabel->setText(
-            QStringLiteral("Crop: %1 x %2").arg(r.width()).arg(r.height()));
+            QStringLiteral("Crop: %1 x %2").arg(cropRect.width()).arg(cropRect.height()));
         return;
     }
 
@@ -800,11 +800,11 @@ void MainWindow::onEffectsApplyRequested() {
         m_cachedPreviewSource == PreviewSource::Effects) {
         result = m_cachedPreviewImage;
     } else {
-        const ImageProcessor::FilterOperation op = m_effectsPanel->createCurrentOperation();
-        if (!op) {
+        const ImageProcessor::FilterOperation operation = m_effectsPanel->createCurrentOperation();
+        if (!operation) {
             return;
         }
-        result = op(m_document.image());
+        result = operation(m_document.image());
     }
 
     commitImageEdit(result, m_effectsPanel->currentEffectName());
@@ -941,7 +941,9 @@ void MainWindow::startPendingPreview() {
     ImageProcessor::FilterOperation operation;
     if (m_activePreviewSource == PreviewSource::Curves) {
         const CurvesProcessor::CurvesLuts luts = m_curvesPanel->currentLuts();
-        operation = [luts](const QImage& img) { return CurvesProcessor::applyCurves(img, luts); };
+        operation = [luts](const QImage& sourceImage) {
+            return CurvesProcessor::applyCurves(sourceImage, luts);
+        };
     } else if (m_activePreviewSource == PreviewSource::Effects) {
         operation = m_effectsPanel->createCurrentOperation();
     }
@@ -1117,7 +1119,7 @@ void MainWindow::updateZoomIndicators(double zoomFactor) {
 }
 
 double MainWindow::resolveCropAspectRatio(int presetIndex) const {
-    const int preset = m_cropAspectCombo->itemData(presetIndex).toInt();
+    const int preset = m_cropAspectComboBox->itemData(presetIndex).toInt();
     switch (preset) {
         case PresetOriginal:
             if (!m_document.isEmpty() && m_document.image().height() > 0) {

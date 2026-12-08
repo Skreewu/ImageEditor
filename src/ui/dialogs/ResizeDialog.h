@@ -42,9 +42,9 @@ private:
     QSize m_originalSize;
     double m_aspectRatio = 1.0;
 
-    QSpinBox* m_widthSpin = nullptr;
-    QSpinBox* m_heightSpin = nullptr;
-    QCheckBox* m_keepAspectCheck = nullptr;
-    QComboBox* m_interpolationCombo = nullptr;
+    QSpinBox* m_widthSpinBox = nullptr;
+    QSpinBox* m_heightSpinBox = nullptr;
+    QCheckBox* m_keepAspectCheckBox = nullptr;
+    QComboBox* m_interpolationComboBox = nullptr;
     QLabel* m_scaleSummaryLabel = nullptr;
 };

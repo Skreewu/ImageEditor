@@ -14,44 +14,44 @@ ChromaticAberrationWidget::ChromaticAberrationWidget(QWidget* parent) : QWidget(
     rootLayout->setContentsMargins(0, 0, 0, 0);
     rootLayout->setSpacing(6);
 
-    rootLayout->addWidget(createChannelGroup(QStringLiteral("Red Channel"), m_red));
-    rootLayout->addWidget(createChannelGroup(QStringLiteral("Green Channel"), m_green));
-    rootLayout->addWidget(createChannelGroup(QStringLiteral("Blue Channel"), m_blue));
+    rootLayout->addWidget(createChannelGroup(QStringLiteral("Red Channel"), m_redChannel));
+    rootLayout->addWidget(createChannelGroup(QStringLiteral("Green Channel"), m_greenChannel));
+    rootLayout->addWidget(createChannelGroup(QStringLiteral("Blue Channel"), m_blueChannel));
 
     auto* edgeRow = new QFormLayout();
     edgeRow->setContentsMargins(2, 4, 2, 0);
     edgeRow->setSpacing(6);
 
-    m_edgeModeCombo = new QComboBox(this);
-    m_edgeModeCombo->addItem(QStringLiteral("Clamp (Repeat Edge)"),
-                             static_cast<int>(ChromaticAberrationFilter::EdgeMode::Clamp));
-    m_edgeModeCombo->addItem(QStringLiteral("Wrap (Tile)"),
-                             static_cast<int>(ChromaticAberrationFilter::EdgeMode::Wrap));
-    m_edgeModeCombo->addItem(QStringLiteral("Zero (Black)"),
-                             static_cast<int>(ChromaticAberrationFilter::EdgeMode::Zero));
-    connect(m_edgeModeCombo, QOverload<int>::of(&QComboBox::currentIndexChanged), this,
+    m_edgeModeComboBox = new QComboBox(this);
+    m_edgeModeComboBox->addItem(QStringLiteral("Clamp (Repeat Edge)"),
+                                static_cast<int>(ChromaticAberrationFilter::EdgeMode::Clamp));
+    m_edgeModeComboBox->addItem(QStringLiteral("Wrap (Tile)"),
+                                static_cast<int>(ChromaticAberrationFilter::EdgeMode::Wrap));
+    m_edgeModeComboBox->addItem(QStringLiteral("Zero (Black)"),
+                                static_cast<int>(ChromaticAberrationFilter::EdgeMode::Zero));
+    connect(m_edgeModeComboBox, QOverload<int>::of(&QComboBox::currentIndexChanged), this,
             [this]() { notifyChanged(); });
 
-    edgeRow->addRow(QStringLiteral("Edges:"), m_edgeModeCombo);
+    edgeRow->addRow(QStringLiteral("Edges:"), m_edgeModeComboBox);
     rootLayout->addLayout(edgeRow);
     rootLayout->addStretch(1);
 }
 
-ChromaticAberrationFilter::Params ChromaticAberrationWidget::params() const {
-    ChromaticAberrationFilter::Params p;
-    p.redOffsetX = m_red.xSpin->value();
-    p.redOffsetY = m_red.ySpin->value();
-    p.greenOffsetX = m_green.xSpin->value();
-    p.greenOffsetY = m_green.ySpin->value();
-    p.blueOffsetX = m_blue.xSpin->value();
-    p.blueOffsetY = m_blue.ySpin->value();
-    p.edgeMode = static_cast<ChromaticAberrationFilter::EdgeMode>(
-        m_edgeModeCombo->currentData().toInt());
-    return p;
+ChromaticAberrationFilter::Parameters ChromaticAberrationWidget::parameters() const {
+    ChromaticAberrationFilter::Parameters result;
+    result.redOffsetX = m_redChannel.xSpinBox->value();
+    result.redOffsetY = m_redChannel.ySpinBox->value();
+    result.greenOffsetX = m_greenChannel.xSpinBox->value();
+    result.greenOffsetY = m_greenChannel.ySpinBox->value();
+    result.blueOffsetX = m_blueChannel.xSpinBox->value();
+    result.blueOffsetY = m_blueChannel.ySpinBox->value();
+    result.edgeMode = static_cast<ChromaticAberrationFilter::EdgeMode>(
+        m_edgeModeComboBox->currentData().toInt());
+    return result;
 }
 
 bool ChromaticAberrationWidget::isIdentity() const {
-    return params().isIdentity();
+    return parameters().isIdentity();
 }
 
 void ChromaticAberrationWidget::reset() {
@@ -62,17 +62,17 @@ void ChromaticAberrationWidget::reset() {
 void ChromaticAberrationWidget::resetSilently() {
     m_suppressSignals = true;
 
-    auto resetChannel = [](ChannelControls& ch) {
-        ch.xSlider->setValue(0);
-        ch.xSpin->setValue(0);
-        ch.ySlider->setValue(0);
-        ch.ySpin->setValue(0);
+    auto resetChannel = [](ChannelControls& channel) {
+        channel.xSlider->setValue(0);
+        channel.xSpinBox->setValue(0);
+        channel.ySlider->setValue(0);
+        channel.ySpinBox->setValue(0);
     };
 
-    resetChannel(m_red);
-    resetChannel(m_green);
-    resetChannel(m_blue);
-    m_edgeModeCombo->setCurrentIndex(0);
+    resetChannel(m_redChannel);
+    resetChannel(m_greenChannel);
+    resetChannel(m_blueChannel);
+    m_edgeModeComboBox->setCurrentIndex(0);
 
     m_suppressSignals = false;
 }
@@ -80,11 +80,11 @@ void ChromaticAberrationWidget::resetSilently() {
 QGroupBox* ChromaticAberrationWidget::createChannelGroup(const QString& title,
                                                          ChannelControls& controls) {
     auto* group = new QGroupBox(title, this);
-    auto* form = new QFormLayout(group);
-    form->setContentsMargins(8, 6, 8, 6);
-    form->setSpacing(4);
+    auto* formLayout = new QFormLayout(group);
+    formLayout->setContentsMargins(8, 6, 8, 6);
+    formLayout->setSpacing(4);
 
-    auto addAxisRow = [&](const QString& label, QSlider*& slider, QSpinBox*& spin) {
+    auto addAxisRow = [&](const QString& label, QSlider*& slider, QSpinBox*& spinBox) {
         auto* row = new QHBoxLayout();
         row->setContentsMargins(0, 0, 0, 0);
         row->setSpacing(6);
@@ -93,35 +93,36 @@ QGroupBox* ChromaticAberrationWidget::createChannelGroup(const QString& title,
         slider->setRange(kMinOffset, kMaxOffset);
         slider->setValue(0);
 
-        spin = new QSpinBox(group);
-        spin->setRange(kMinOffset, kMaxOffset);
-        spin->setValue(0);
-        spin->setSuffix(QStringLiteral(" px"));
-        spin->setMinimumWidth(68);
+        spinBox = new QSpinBox(group);
+        spinBox->setRange(kMinOffset, kMaxOffset);
+        spinBox->setValue(0);
+        spinBox->setSuffix(QStringLiteral(" px"));
+        spinBox->setMinimumWidth(68);
 
-        connect(slider, &QSlider::valueChanged, this, [this, spin](int val) {
-            if (spin->value() != val) {
-                const QSignalBlocker blocker(spin);
-                spin->setValue(val);
+        connect(slider, &QSlider::valueChanged, this, [this, spinBox](int value) {
+            if (spinBox->value() != value) {
+                const QSignalBlocker blocker(spinBox);
+                spinBox->setValue(value);
             }
             notifyChanged();
         });
 
-        connect(spin, QOverload<int>::of(&QSpinBox::valueChanged), this, [this, slider](int val) {
-            if (slider->value() != val) {
-                const QSignalBlocker blocker(slider);
-                slider->setValue(val);
-            }
-            notifyChanged();
-        });
+        connect(spinBox, QOverload<int>::of(&QSpinBox::valueChanged), this,
+                [this, slider](int value) {
+                    if (slider->value() != value) {
+                        const QSignalBlocker blocker(slider);
+                        slider->setValue(value);
+                    }
+                    notifyChanged();
+                });
 
         row->addWidget(slider, 1);
-        row->addWidget(spin);
-        form->addRow(label, row);
+        row->addWidget(spinBox);
+        formLayout->addRow(label, row);
     };
 
-    addAxisRow(QStringLiteral("X:"), controls.xSlider, controls.xSpin);
-    addAxisRow(QStringLiteral("Y:"), controls.ySlider, controls.ySpin);
+    addAxisRow(QStringLiteral("X:"), controls.xSlider, controls.xSpinBox);
+    addAxisRow(QStringLiteral("Y:"), controls.ySlider, controls.ySpinBox);
 
     return group;
 }

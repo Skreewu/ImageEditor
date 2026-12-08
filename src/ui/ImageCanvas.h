@@ -144,7 +144,7 @@ private:
     void zoomAt(double newZoom, const QPointF& anchorWidgetPos);
 
     /// @brief Paints the darkened crop mask, rule-of-thirds grid, border, and resize handles.
-    void paintCropOverlay(QPainter& painter, const QRectF& imgWidgetRect) const;
+    void paintCropOverlay(QPainter& painter, const QRectF& imageWidgetRect) const;
 
     /// @brief Determines which crop handle or region lies under widgetPos.
     CropDragMode hitTestCropHandle(const QPointF& widgetPos) const;

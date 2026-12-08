@@ -45,21 +45,21 @@ QImage rotate90CW(const QImage& source) {
         return source;
     }
 
-    const QImage src = ensureArgb32(source);
-    const int srcWidth = src.width();
-    const int srcHeight = src.height();
-    QImage dst(srcHeight, srcWidth, QImage::Format_ARGB32);
+    const QImage sourceImage = ensureArgb32(source);
+    const int sourceWidth = sourceImage.width();
+    const int sourceHeight = sourceImage.height();
+    QImage outputImage(sourceHeight, sourceWidth, QImage::Format_ARGB32);
 
-    for (int y = 0; y < srcHeight; ++y) {
-        const auto* srcLine = reinterpret_cast<const QRgb*>(src.constScanLine(y));
-        const int dstX = srcHeight - 1 - y;
-        for (int x = 0; x < srcWidth; ++x) {
-            auto* dstLine = reinterpret_cast<QRgb*>(dst.scanLine(x));
-            dstLine[dstX] = srcLine[x];
+    for (int y = 0; y < sourceHeight; ++y) {
+        const auto* sourceLine = reinterpret_cast<const QRgb*>(sourceImage.constScanLine(y));
+        const int outputX = sourceHeight - 1 - y;
+        for (int x = 0; x < sourceWidth; ++x) {
+            auto* outputLine = reinterpret_cast<QRgb*>(outputImage.scanLine(x));
+            outputLine[outputX] = sourceLine[x];
         }
     }
 
-    return dst;
+    return outputImage;
 }
 
 QImage rotate90CCW(const QImage& source) {
@@ -67,21 +67,21 @@ QImage rotate90CCW(const QImage& source) {
         return source;
     }
 
-    const QImage src = ensureArgb32(source);
-    const int srcWidth = src.width();
-    const int srcHeight = src.height();
-    QImage dst(srcHeight, srcWidth, QImage::Format_ARGB32);
+    const QImage sourceImage = ensureArgb32(source);
+    const int sourceWidth = sourceImage.width();
+    const int sourceHeight = sourceImage.height();
+    QImage outputImage(sourceHeight, sourceWidth, QImage::Format_ARGB32);
 
-    for (int y = 0; y < srcHeight; ++y) {
-        const auto* srcLine = reinterpret_cast<const QRgb*>(src.constScanLine(y));
-        for (int x = 0; x < srcWidth; ++x) {
-            const int dstY = srcWidth - 1 - x;
-            auto* dstLine = reinterpret_cast<QRgb*>(dst.scanLine(dstY));
-            dstLine[y] = srcLine[x];
+    for (int y = 0; y < sourceHeight; ++y) {
+        const auto* sourceLine = reinterpret_cast<const QRgb*>(sourceImage.constScanLine(y));
+        for (int x = 0; x < sourceWidth; ++x) {
+            const int outputY = sourceWidth - 1 - x;
+            auto* outputLine = reinterpret_cast<QRgb*>(outputImage.scanLine(outputY));
+            outputLine[y] = sourceLine[x];
         }
     }
 
-    return dst;
+    return outputImage;
 }
 
 QImage flipHorizontal(const QImage& source) {

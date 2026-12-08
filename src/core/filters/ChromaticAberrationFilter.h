@@ -6,7 +6,7 @@ namespace ChromaticAberrationFilter {
 
 enum class EdgeMode { Clamp = 0, Wrap = 1, Zero = 2 };
 
-struct Params {
+struct Parameters {
     int redOffsetX = 0;
     int redOffsetY = 0;
     int greenOffsetX = 0;
@@ -23,6 +23,6 @@ struct Params {
 };
 
 /// @brief Shifts R, G, and B channels independently along X and Y axes, preserving alpha.
-QImage apply(const QImage& source, const Params& params);
+QImage apply(const QImage& source, const Parameters& parameters);
 
 } // namespace ChromaticAberrationFilter

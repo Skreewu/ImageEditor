@@ -235,7 +235,7 @@ private:
     QToolBar* m_mainToolBar = nullptr;
     QToolBar* m_cropToolBar = nullptr;
     QToolBar* m_toolsToolBar = nullptr;
-    QComboBox* m_cropAspectCombo = nullptr;
+    QComboBox* m_cropAspectComboBox = nullptr;
 
     // Status & toolbar indicators
     QLabel* m_zoomToolBarLabel = nullptr;

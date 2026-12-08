@@ -32,29 +32,29 @@ ResizeDialog::ResizeDialog(const QSize& currentSize, QWidget* parent)
     auto* formLayout = new QFormLayout();
     formLayout->setSpacing(8);
 
-    m_widthSpin = new QSpinBox(this);
-    m_widthSpin->setRange(kMinDimension, kMaxDimension);
-    m_widthSpin->setSuffix(QStringLiteral(" px"));
-    m_widthSpin->setValue(safeWidth);
+    m_widthSpinBox = new QSpinBox(this);
+    m_widthSpinBox->setRange(kMinDimension, kMaxDimension);
+    m_widthSpinBox->setSuffix(QStringLiteral(" px"));
+    m_widthSpinBox->setValue(safeWidth);
 
-    m_heightSpin = new QSpinBox(this);
-    m_heightSpin->setRange(kMinDimension, kMaxDimension);
-    m_heightSpin->setSuffix(QStringLiteral(" px"));
-    m_heightSpin->setValue(safeHeight);
+    m_heightSpinBox = new QSpinBox(this);
+    m_heightSpinBox->setRange(kMinDimension, kMaxDimension);
+    m_heightSpinBox->setSuffix(QStringLiteral(" px"));
+    m_heightSpinBox->setValue(safeHeight);
 
-    m_keepAspectCheck = new QCheckBox(QStringLiteral("Keep aspect ratio"), this);
-    m_keepAspectCheck->setChecked(true);
+    m_keepAspectCheckBox = new QCheckBox(QStringLiteral("Keep aspect ratio"), this);
+    m_keepAspectCheckBox->setChecked(true);
 
-    m_interpolationCombo = new QComboBox(this);
-    m_interpolationCombo->addItem(QStringLiteral("Smooth (Bilinear / Bicubic)"),
-                                  static_cast<int>(Qt::SmoothTransformation));
-    m_interpolationCombo->addItem(QStringLiteral("Nearest Neighbor (Pixel Art)"),
-                                  static_cast<int>(Qt::FastTransformation));
+    m_interpolationComboBox = new QComboBox(this);
+    m_interpolationComboBox->addItem(QStringLiteral("Smooth (Bilinear / Bicubic)"),
+                                     static_cast<int>(Qt::SmoothTransformation));
+    m_interpolationComboBox->addItem(QStringLiteral("Nearest Neighbor (Pixel Art)"),
+                                     static_cast<int>(Qt::FastTransformation));
 
-    formLayout->addRow(QStringLiteral("Width:"), m_widthSpin);
-    formLayout->addRow(QStringLiteral("Height:"), m_heightSpin);
-    formLayout->addRow(QString(), m_keepAspectCheck);
-    formLayout->addRow(QStringLiteral("Interpolation:"), m_interpolationCombo);
+    formLayout->addRow(QStringLiteral("Width:"), m_widthSpinBox);
+    formLayout->addRow(QStringLiteral("Height:"), m_heightSpinBox);
+    formLayout->addRow(QString(), m_keepAspectCheckBox);
+    formLayout->addRow(QStringLiteral("Interpolation:"), m_interpolationComboBox);
     rootLayout->addLayout(formLayout);
 
     m_scaleSummaryLabel = new QLabel(this);
@@ -66,42 +66,42 @@ ResizeDialog::ResizeDialog(const QSize& currentSize, QWidget* parent)
     connect(buttonBox, &QDialogButtonBox::rejected, this, &QDialog::reject);
     rootLayout->addWidget(buttonBox);
 
-    connect(m_widthSpin, QOverload<int>::of(&QSpinBox::valueChanged), this,
+    connect(m_widthSpinBox, QOverload<int>::of(&QSpinBox::valueChanged), this,
             &ResizeDialog::onWidthChanged);
-    connect(m_heightSpin, QOverload<int>::of(&QSpinBox::valueChanged), this,
+    connect(m_heightSpinBox, QOverload<int>::of(&QSpinBox::valueChanged), this,
             &ResizeDialog::onHeightChanged);
-    connect(m_keepAspectCheck, &QCheckBox::toggled, this, &ResizeDialog::onKeepAspectToggled);
+    connect(m_keepAspectCheckBox, &QCheckBox::toggled, this, &ResizeDialog::onKeepAspectToggled);
 
     updateScaleSummary();
 }
 
 QSize ResizeDialog::targetSize() const {
-    return QSize(m_widthSpin->value(), m_heightSpin->value());
+    return QSize(m_widthSpinBox->value(), m_heightSpinBox->value());
 }
 
 Qt::TransformationMode ResizeDialog::transformationMode() const {
-    return static_cast<Qt::TransformationMode>(m_interpolationCombo->currentData().toInt());
+    return static_cast<Qt::TransformationMode>(m_interpolationComboBox->currentData().toInt());
 }
 
 void ResizeDialog::onWidthChanged(int newWidth) {
-    if (m_keepAspectCheck->isChecked()) {
+    if (m_keepAspectCheckBox->isChecked()) {
         const int linkedHeight = std::clamp(
             static_cast<int>(std::lround(static_cast<double>(newWidth) / m_aspectRatio)),
             kMinDimension, kMaxDimension);
-        const QSignalBlocker blocker(m_heightSpin);
-        m_heightSpin->setValue(linkedHeight);
+        const QSignalBlocker blocker(m_heightSpinBox);
+        m_heightSpinBox->setValue(linkedHeight);
     }
 
     updateScaleSummary();
 }
 
 void ResizeDialog::onHeightChanged(int newHeight) {
-    if (m_keepAspectCheck->isChecked()) {
+    if (m_keepAspectCheckBox->isChecked()) {
         const int linkedWidth = std::clamp(
             static_cast<int>(std::lround(static_cast<double>(newHeight) * m_aspectRatio)),
             kMinDimension, kMaxDimension);
-        const QSignalBlocker blocker(m_widthSpin);
-        m_widthSpin->setValue(linkedWidth);
+        const QSignalBlocker blocker(m_widthSpinBox);
+        m_widthSpinBox->setValue(linkedWidth);
     }
 
     updateScaleSummary();
@@ -109,17 +109,17 @@ void ResizeDialog::onHeightChanged(int newHeight) {
 
 void ResizeDialog::onKeepAspectToggled(bool checked) {
     if (checked) {
-        onWidthChanged(m_widthSpin->value());
+        onWidthChanged(m_widthSpinBox->value());
     }
 }
 
 void ResizeDialog::updateScaleSummary() {
     const double scaleX = m_originalSize.width() > 0
-                              ? (static_cast<double>(m_widthSpin->value()) * 100.0) /
+                              ? (static_cast<double>(m_widthSpinBox->value()) * 100.0) /
                                     static_cast<double>(m_originalSize.width())
                               : 100.0;
     const double scaleY = m_originalSize.height() > 0
-                              ? (static_cast<double>(m_heightSpin->value()) * 100.0) /
+                              ? (static_cast<double>(m_heightSpinBox->value()) * 100.0) /
                                     static_cast<double>(m_originalSize.height())
                               : 100.0;
 

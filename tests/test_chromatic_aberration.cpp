@@ -10,17 +10,17 @@
 namespace {
 
 QImage makeTestImage(int width, int height) {
-    QImage img(width, height, QImage::Format_ARGB32);
+    QImage image(width, height, QImage::Format_ARGB32);
     for (int y = 0; y < height; ++y) {
         for (int x = 0; x < width; ++x) {
             const int r = (x * 37 + y * 13 + 10) % 256;
             const int g = (x * 19 + y * 41 + 20) % 256;
             const int b = (x * 29 + y * 23 + 30) % 256;
             const int a = 100 + ((x + y) % 150);
-            img.setPixel(x, y, qRgba(r, g, b, a));
+            image.setPixel(x, y, qRgba(r, g, b, a));
         }
     }
-    return img;
+    return image;
 }
 
 } // namespace
@@ -30,130 +30,136 @@ class TestChromaticAberration : public QObject {
 
 private slots:
     void identityAndNullImages() {
-        ChromaticAberrationFilter::Params params;
-        QVERIFY(params.isIdentity());
+        ChromaticAberrationFilter::Parameters parameters;
+        QVERIFY(parameters.isIdentity());
 
-        QVERIFY(ChromaticAberrationFilter::apply(QImage(), params).isNull());
+        QVERIFY(ChromaticAberrationFilter::apply(QImage(), parameters).isNull());
 
-        const QImage src = makeTestImage(4, 3);
-        QCOMPARE(ChromaticAberrationFilter::apply(src, params), src);
+        const QImage sourceImage = makeTestImage(4, 3);
+        QCOMPARE(ChromaticAberrationFilter::apply(sourceImage, parameters), sourceImage);
 
-        params.blueOffsetY = -1;
-        QVERIFY(!params.isIdentity());
+        parameters.blueOffsetY = -1;
+        QVERIFY(!parameters.isIdentity());
     }
 
     void singleChannelShiftPreservesOtherChannelsAndAlpha() {
-        const QImage src = makeTestImage(5, 4);
+        const QImage sourceImage = makeTestImage(5, 4);
 
-        ChromaticAberrationFilter::Params params;
-        params.redOffsetX = 2;
-        params.redOffsetY = -1;
-        params.edgeMode = ChromaticAberrationFilter::EdgeMode::Clamp;
+        ChromaticAberrationFilter::Parameters parameters;
+        parameters.redOffsetX = 2;
+        parameters.redOffsetY = -1;
+        parameters.edgeMode = ChromaticAberrationFilter::EdgeMode::Clamp;
 
-        const QImage dst = ChromaticAberrationFilter::apply(src, params);
-        QCOMPARE(dst.size(), src.size());
-        QCOMPARE(dst.format(), QImage::Format_ARGB32);
+        const QImage outputImage = ChromaticAberrationFilter::apply(sourceImage, parameters);
+        QCOMPARE(outputImage.size(), sourceImage.size());
+        QCOMPARE(outputImage.format(), QImage::Format_ARGB32);
 
-        for (int y = 0; y < src.height(); ++y) {
-            for (int x = 0; x < src.width(); ++x) {
-                const QRgb base = src.pixel(x, y);
-                const QRgb out = dst.pixel(x, y);
+        for (int y = 0; y < sourceImage.height(); ++y) {
+            for (int x = 0; x < sourceImage.width(); ++x) {
+                const QRgb basePixel = sourceImage.pixel(x, y);
+                const QRgb outputPixel = outputImage.pixel(x, y);
 
-                const int rx = std::clamp(x - 2, 0, src.width() - 1);
-                const int ry = std::clamp(y + 1, 0, src.height() - 1);
-                QCOMPARE(qRed(out), qRed(src.pixel(rx, ry)));
-                QCOMPARE(qGreen(out), qGreen(base));
-                QCOMPARE(qBlue(out), qBlue(base));
-                QCOMPARE(qAlpha(out), qAlpha(base));
+                const int redX = std::clamp(x - 2, 0, sourceImage.width() - 1);
+                const int redY = std::clamp(y + 1, 0, sourceImage.height() - 1);
+                QCOMPARE(qRed(outputPixel), qRed(sourceImage.pixel(redX, redY)));
+                QCOMPARE(qGreen(outputPixel), qGreen(basePixel));
+                QCOMPARE(qBlue(outputPixel), qBlue(basePixel));
+                QCOMPARE(qAlpha(outputPixel), qAlpha(basePixel));
             }
         }
     }
 
     void edgeModesClampWrapAndZero() {
-        const QImage src = makeTestImage(4, 3);
+        const QImage sourceImage = makeTestImage(4, 3);
 
-        ChromaticAberrationFilter::Params params;
-        params.redOffsetX = 1;
-        params.blueOffsetY = 1;
+        ChromaticAberrationFilter::Parameters parameters;
+        parameters.redOffsetX = 1;
+        parameters.blueOffsetY = 1;
 
         // Clamp
-        params.edgeMode = ChromaticAberrationFilter::EdgeMode::Clamp;
-        const QImage clamped = ChromaticAberrationFilter::apply(src, params);
-        QCOMPARE(qRed(clamped.pixel(0, 1)), qRed(src.pixel(0, 1)));
-        QCOMPARE(qBlue(clamped.pixel(2, 0)), qBlue(src.pixel(2, 0)));
+        parameters.edgeMode = ChromaticAberrationFilter::EdgeMode::Clamp;
+        const QImage clampedImage = ChromaticAberrationFilter::apply(sourceImage, parameters);
+        QCOMPARE(qRed(clampedImage.pixel(0, 1)), qRed(sourceImage.pixel(0, 1)));
+        QCOMPARE(qBlue(clampedImage.pixel(2, 0)), qBlue(sourceImage.pixel(2, 0)));
 
         // Wrap (including large negative offset)
-        params.edgeMode = ChromaticAberrationFilter::EdgeMode::Wrap;
-        params.greenOffsetX = -5; // -5 mod 4 -> samples x + 5 -> (x + 1) % 4
-        const QImage wrapped = ChromaticAberrationFilter::apply(src, params);
-        QCOMPARE(qRed(wrapped.pixel(0, 1)), qRed(src.pixel(3, 1)));
-        QCOMPARE(qGreen(wrapped.pixel(3, 1)), qGreen(src.pixel(0, 1)));
-        QCOMPARE(qBlue(wrapped.pixel(2, 0)), qBlue(src.pixel(2, 2)));
+        parameters.edgeMode = ChromaticAberrationFilter::EdgeMode::Wrap;
+        parameters.greenOffsetX = -5;
+        const QImage wrappedImage = ChromaticAberrationFilter::apply(sourceImage, parameters);
+        QCOMPARE(qRed(wrappedImage.pixel(0, 1)), qRed(sourceImage.pixel(3, 1)));
+        QCOMPARE(qGreen(wrappedImage.pixel(3, 1)), qGreen(sourceImage.pixel(0, 1)));
+        QCOMPARE(qBlue(wrappedImage.pixel(2, 0)), qBlue(sourceImage.pixel(2, 2)));
 
         // Zero
-        params.greenOffsetX = 0;
-        params.edgeMode = ChromaticAberrationFilter::EdgeMode::Zero;
-        const QImage zeroed = ChromaticAberrationFilter::apply(src, params);
-        QCOMPARE(qRed(zeroed.pixel(0, 1)), 0);
-        QCOMPARE(qGreen(zeroed.pixel(0, 1)), qGreen(src.pixel(0, 1)));
-        QCOMPARE(qBlue(zeroed.pixel(2, 0)), 0);
-        QCOMPARE(qAlpha(zeroed.pixel(0, 1)), qAlpha(src.pixel(0, 1)));
-        QCOMPARE(qAlpha(zeroed.pixel(2, 0)), qAlpha(src.pixel(2, 0)));
+        parameters.greenOffsetX = 0;
+        parameters.edgeMode = ChromaticAberrationFilter::EdgeMode::Zero;
+        const QImage zeroedImage = ChromaticAberrationFilter::apply(sourceImage, parameters);
+        QCOMPARE(qRed(zeroedImage.pixel(0, 1)), 0);
+        QCOMPARE(qGreen(zeroedImage.pixel(0, 1)), qGreen(sourceImage.pixel(0, 1)));
+        QCOMPARE(qBlue(zeroedImage.pixel(2, 0)), 0);
+        QCOMPARE(qAlpha(zeroedImage.pixel(0, 1)), qAlpha(sourceImage.pixel(0, 1)));
+        QCOMPARE(qAlpha(zeroedImage.pixel(2, 0)), qAlpha(sourceImage.pixel(2, 0)));
     }
 
     void multithreadedLargeImageConsistency() {
         // Height >= 64 exercises the QtConcurrent::blockingMap stripe path.
-        const QImage src = makeTestImage(64, 128);
+        const QImage sourceImage = makeTestImage(64, 128);
 
-        ChromaticAberrationFilter::Params params;
-        params.redOffsetX = 7;
-        params.redOffsetY = -3;
-        params.greenOffsetX = -4;
-        params.greenOffsetY = 5;
-        params.blueOffsetX = 2;
-        params.blueOffsetY = 9;
-        params.edgeMode = ChromaticAberrationFilter::EdgeMode::Clamp;
+        ChromaticAberrationFilter::Parameters parameters;
+        parameters.redOffsetX = 7;
+        parameters.redOffsetY = -3;
+        parameters.greenOffsetX = -4;
+        parameters.greenOffsetY = 5;
+        parameters.blueOffsetX = 2;
+        parameters.blueOffsetY = 9;
+        parameters.edgeMode = ChromaticAberrationFilter::EdgeMode::Clamp;
 
-        const QImage dst = ChromaticAberrationFilter::apply(src, params);
-        QCOMPARE(dst.size(), src.size());
+        const QImage outputImage = ChromaticAberrationFilter::apply(sourceImage, parameters);
+        QCOMPARE(outputImage.size(), sourceImage.size());
 
-        for (int y = 0; y < src.height(); ++y) {
-            for (int x = 0; x < src.width(); ++x) {
-                const int rx = std::clamp(x - params.redOffsetX, 0, src.width() - 1);
-                const int ry = std::clamp(y - params.redOffsetY, 0, src.height() - 1);
-                const int gx = std::clamp(x - params.greenOffsetX, 0, src.width() - 1);
-                const int gy = std::clamp(y - params.greenOffsetY, 0, src.height() - 1);
-                const int bx = std::clamp(x - params.blueOffsetX, 0, src.width() - 1);
-                const int by = std::clamp(y - params.blueOffsetY, 0, src.height() - 1);
+        for (int y = 0; y < sourceImage.height(); ++y) {
+            for (int x = 0; x < sourceImage.width(); ++x) {
+                const int redX = std::clamp(x - parameters.redOffsetX, 0, sourceImage.width() - 1);
+                const int redY =
+                    std::clamp(y - parameters.redOffsetY, 0, sourceImage.height() - 1);
+                const int greenX =
+                    std::clamp(x - parameters.greenOffsetX, 0, sourceImage.width() - 1);
+                const int greenY =
+                    std::clamp(y - parameters.greenOffsetY, 0, sourceImage.height() - 1);
+                const int blueX =
+                    std::clamp(x - parameters.blueOffsetX, 0, sourceImage.width() - 1);
+                const int blueY =
+                    std::clamp(y - parameters.blueOffsetY, 0, sourceImage.height() - 1);
 
-                const QRgb out = dst.pixel(x, y);
-                QCOMPARE(qRed(out), qRed(src.pixel(rx, ry)));
-                QCOMPARE(qGreen(out), qGreen(src.pixel(gx, gy)));
-                QCOMPARE(qBlue(out), qBlue(src.pixel(bx, by)));
-                QCOMPARE(qAlpha(out), qAlpha(src.pixel(x, y)));
+                const QRgb outputPixel = outputImage.pixel(x, y);
+                QCOMPARE(qRed(outputPixel), qRed(sourceImage.pixel(redX, redY)));
+                QCOMPARE(qGreen(outputPixel), qGreen(sourceImage.pixel(greenX, greenY)));
+                QCOMPARE(qBlue(outputPixel), qBlue(sourceImage.pixel(blueX, blueY)));
+                QCOMPARE(qAlpha(outputPixel), qAlpha(sourceImage.pixel(x, y)));
             }
         }
     }
 
     void singlePixelEdgeCase() {
-        QImage src(1, 1, QImage::Format_ARGB32);
-        src.setPixel(0, 0, qRgba(42, 84, 126, 200));
+        QImage sourceImage(1, 1, QImage::Format_ARGB32);
+        sourceImage.setPixel(0, 0, qRgba(42, 84, 126, 200));
 
-        ChromaticAberrationFilter::Params params;
-        params.redOffsetX = 50;
-        params.greenOffsetY = -50;
-        params.blueOffsetX = -25;
+        ChromaticAberrationFilter::Parameters parameters;
+        parameters.redOffsetX = 50;
+        parameters.greenOffsetY = -50;
+        parameters.blueOffsetX = -25;
 
-        params.edgeMode = ChromaticAberrationFilter::EdgeMode::Clamp;
-        QCOMPARE(ChromaticAberrationFilter::apply(src, params).pixel(0, 0),
+        parameters.edgeMode = ChromaticAberrationFilter::EdgeMode::Clamp;
+        QCOMPARE(ChromaticAberrationFilter::apply(sourceImage, parameters).pixel(0, 0),
                  qRgba(42, 84, 126, 200));
 
-        params.edgeMode = ChromaticAberrationFilter::EdgeMode::Wrap;
-        QCOMPARE(ChromaticAberrationFilter::apply(src, params).pixel(0, 0),
+        parameters.edgeMode = ChromaticAberrationFilter::EdgeMode::Wrap;
+        QCOMPARE(ChromaticAberrationFilter::apply(sourceImage, parameters).pixel(0, 0),
                  qRgba(42, 84, 126, 200));
 
-        params.edgeMode = ChromaticAberrationFilter::EdgeMode::Zero;
-        QCOMPARE(ChromaticAberrationFilter::apply(src, params).pixel(0, 0), qRgba(0, 0, 0, 200));
+        parameters.edgeMode = ChromaticAberrationFilter::EdgeMode::Zero;
+        QCOMPARE(ChromaticAberrationFilter::apply(sourceImage, parameters).pixel(0, 0),
+                 qRgba(0, 0, 0, 200));
     }
 };
 

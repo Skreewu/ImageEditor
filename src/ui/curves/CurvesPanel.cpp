@@ -139,29 +139,29 @@ void CurvesPanel::applyChannelPalette() {
         return;
     }
 
-    const QPalette pal = palette();
-    const bool isDark = pal.color(QPalette::Base).lightness() < 128;
+    const QPalette currentPalette = palette();
+    const bool isDark = currentPalette.color(QPalette::Base).lightness() < 128;
 
-    const QColor masterCurve = pal.color(QPalette::Text);
-    QColor masterHist = masterCurve;
-    masterHist.setAlpha(isDark ? 65 : 55);
+    const QColor masterCurveColor = currentPalette.color(QPalette::Text);
+    QColor masterHistogramColor = masterCurveColor;
+    masterHistogramColor.setAlpha(isDark ? 65 : 55);
 
-    const QColor redCurve = isDark ? QColor(239, 83, 80) : QColor(198, 40, 40);
-    QColor redHist = redCurve;
-    redHist.setAlpha(isDark ? 95 : 85);
+    const QColor redCurveColor = isDark ? QColor(239, 83, 80) : QColor(198, 40, 40);
+    QColor redHistogramColor = redCurveColor;
+    redHistogramColor.setAlpha(isDark ? 95 : 85);
 
-    const QColor greenCurve = isDark ? QColor(102, 187, 106) : QColor(46, 125, 50);
-    QColor greenHist = greenCurve;
-    greenHist.setAlpha(isDark ? 95 : 85);
+    const QColor greenCurveColor = isDark ? QColor(102, 187, 106) : QColor(46, 125, 50);
+    QColor greenHistogramColor = greenCurveColor;
+    greenHistogramColor.setAlpha(isDark ? 95 : 85);
 
-    const QColor blueCurve = isDark ? QColor(66, 165, 245) : QColor(21, 101, 192);
-    QColor blueHist = blueCurve;
-    blueHist.setAlpha(isDark ? 95 : 85);
+    const QColor blueCurveColor = isDark ? QColor(66, 165, 245) : QColor(21, 101, 192);
+    QColor blueHistogramColor = blueCurveColor;
+    blueHistogramColor.setAlpha(isDark ? 95 : 85);
 
-    m_curvesWidget->setChannelColors(0, masterCurve, masterHist);
-    m_curvesWidget->setChannelColors(1, redCurve, redHist);
-    m_curvesWidget->setChannelColors(2, greenCurve, greenHist);
-    m_curvesWidget->setChannelColors(3, blueCurve, blueHist);
+    m_curvesWidget->setChannelColors(0, masterCurveColor, masterHistogramColor);
+    m_curvesWidget->setChannelColors(1, redCurveColor, redHistogramColor);
+    m_curvesWidget->setChannelColors(2, greenCurveColor, greenHistogramColor);
+    m_curvesWidget->setChannelColors(3, blueCurveColor, blueHistogramColor);
 }
 
 void CurvesPanel::updateButtonStates() {
