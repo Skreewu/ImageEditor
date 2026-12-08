@@ -2,8 +2,8 @@
 
 #include "core/ImageTransform.h"
 #include "ui/ImageCanvas.h"
+#include "ui/curves/CurvesPanel.h"
 #include "ui/dialogs/ResizeDialog.h"
-#include "ui/panels/CurvesPanel.h"
 #include "ui/panels/ImageInfoPanel.h"
 
 #include <QAction>
@@ -27,6 +27,7 @@
 #include <QTabWidget>
 #include <QToolBar>
 #include <QUrl>
+#include <QtConcurrent/QtConcurrentRun>
 
 #include <cmath>
 
@@ -45,6 +46,14 @@ enum CropAspectPreset {
 } // namespace
 
 MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
+    m_previewWatcher = new QFutureWatcher<QImage>(this);
+    connect(m_previewWatcher, &QFutureWatcher<QImage>::finished, this,
+            &MainWindow::onPreviewFinished);
+
+    m_histogramWatcher = new QFutureWatcher<CurvesProcessor::ImageHistograms>(this);
+    connect(m_histogramWatcher, &QFutureWatcher<CurvesProcessor::ImageHistograms>::finished, this,
+            &MainWindow::onHistogramsFinished);
+
     setupUi();
     createActions();
     setupToolBars();
@@ -59,6 +68,15 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     updateUiState();
     updateWindowTitle();
     updateDocumentInfo();
+}
+
+MainWindow::~MainWindow() {
+    if (m_previewWatcher && m_previewWatcher->isRunning()) {
+        m_previewWatcher->waitForFinished();
+    }
+    if (m_histogramWatcher && m_histogramWatcher->isRunning()) {
+        m_histogramWatcher->waitForFinished();
+    }
 }
 
 void MainWindow::closeEvent(QCloseEvent* event) {
@@ -362,6 +380,11 @@ void MainWindow::setupDockPanels() {
     m_curvesDock->setAllowedAreas(Qt::LeftDockWidgetArea | Qt::RightDockWidgetArea);
     m_curvesDock->setWidget(m_curvesPanel);
 
+    connect(m_curvesPanel, &CurvesPanel::previewChanged, this,
+            &MainWindow::onCurvesPreviewChanged);
+    connect(m_curvesPanel, &CurvesPanel::applyRequested, this,
+            &MainWindow::onCurvesApplyRequested);
+
     m_infoPanel = new ImageInfoPanel(this);
     m_infoDock = new QDockWidget(QStringLiteral("Image Info"), this);
     m_infoDock->setObjectName(QStringLiteral("ImageInfoDockWidget"));
@@ -371,13 +394,13 @@ void MainWindow::setupDockPanels() {
     addDockWidget(Qt::RightDockWidgetArea, m_effectsDock);
     addDockWidget(Qt::RightDockWidgetArea, m_curvesDock);
     tabifyDockWidget(m_effectsDock, m_curvesDock);
-    m_effectsDock->raise();
+    m_curvesDock->raise();
 
     addDockWidget(Qt::RightDockWidgetArea, m_infoDock);
     splitDockWidget(m_effectsDock, m_infoDock, Qt::Vertical);
 
     resizeDocks({m_effectsDock, m_infoDock}, {460, 170}, Qt::Vertical);
-    resizeDocks({m_effectsDock}, {290}, Qt::Horizontal);
+    resizeDocks({m_effectsDock}, {300}, Qt::Horizontal);
 }
 
 void MainWindow::setupMenus() {
@@ -482,6 +505,8 @@ bool MainWindow::openImageFile(const QString& filePath) {
         return false;
     }
 
+    invalidatePreviewAndResetCurves();
+
     m_panToolAction->setChecked(true);
     m_canvas->setToolMode(ImageCanvas::ToolMode::Pan);
     m_canvas->setImage(m_document.image());
@@ -490,6 +515,7 @@ bool MainWindow::openImageFile(const QString& filePath) {
     updateUiState();
     updateWindowTitle();
     updateDocumentInfo();
+    refreshCurvesHistograms();
 
     statusBar()->showMessage(QStringLiteral("Loaded: %1").arg(filePath), 5000);
     return true;
@@ -554,6 +580,8 @@ void MainWindow::closeImage() {
         return;
     }
 
+    invalidatePreviewAndResetCurves();
+
     m_panToolAction->setChecked(true);
     m_canvas->setToolMode(ImageCanvas::ToolMode::Pan);
     m_document.clear();
@@ -563,6 +591,7 @@ void MainWindow::closeImage() {
     updateUiState();
     updateWindowTitle();
     updateDocumentInfo();
+    refreshCurvesHistograms();
     m_cursorStatusLabel->setText(QStringLiteral("Pos: -"));
     statusBar()->showMessage(QStringLiteral("Image closed"), 3000);
 }
@@ -577,10 +606,12 @@ void MainWindow::undoEdit() {
         return;
     }
 
+    invalidatePreviewAndResetCurves();
     m_canvas->setImage(m_document.image());
     updateUiState();
     updateWindowTitle();
     updateDocumentInfo();
+    refreshCurvesHistograms();
     statusBar()->showMessage(QStringLiteral("Undid: %1").arg(actionName), 3000);
 }
 
@@ -594,10 +625,12 @@ void MainWindow::redoEdit() {
         return;
     }
 
+    invalidatePreviewAndResetCurves();
     m_canvas->setImage(m_document.image());
     updateUiState();
     updateWindowTitle();
     updateDocumentInfo();
+    refreshCurvesHistograms();
     statusBar()->showMessage(QStringLiteral("Redid: %1").arg(actionName), 3000);
 }
 
@@ -726,6 +759,70 @@ void MainWindow::onCursorImagePositionChanged(const QPoint& imagePos, bool insid
     }
 }
 
+void MainWindow::onCurvesPreviewChanged() {
+    ++m_previewGeneration;
+
+    if (m_document.isEmpty() || !m_curvesPanel->isLivePreviewEnabled() ||
+        !m_curvesPanel->hasPendingChanges()) {
+        m_previewDirty = false;
+        m_cachedPreviewImage = QImage();
+        if (!m_document.isEmpty()) {
+            m_canvas->setImage(m_document.image());
+        }
+        return;
+    }
+
+    m_previewDirty = true;
+    if (!m_previewInFlight) {
+        startPendingCurvesPreview();
+    }
+}
+
+void MainWindow::onCurvesApplyRequested(const CurvesProcessor::CurvesLuts& luts) {
+    if (m_document.isEmpty() || luts.isIdentity()) {
+        return;
+    }
+
+    QImage result;
+    if (!m_cachedPreviewImage.isNull() && m_cachedPreviewGeneration == m_previewGeneration) {
+        result = m_cachedPreviewImage;
+    } else {
+        result = CurvesProcessor::applyCurves(m_document.image(), luts);
+    }
+
+    commitImageEdit(result, QStringLiteral("Color Curves"));
+}
+
+void MainWindow::onPreviewFinished() {
+    m_previewInFlight = false;
+    const QImage result = m_previewWatcher->result();
+
+    if (m_inFlightPreviewGeneration == m_previewGeneration && !m_document.isEmpty() &&
+        m_curvesPanel->isLivePreviewEnabled() && m_curvesPanel->hasPendingChanges() &&
+        !result.isNull()) {
+        m_cachedPreviewImage = result;
+        m_cachedPreviewGeneration = m_inFlightPreviewGeneration;
+        m_canvas->setImage(result);
+    }
+
+    if (m_previewDirty) {
+        startPendingCurvesPreview();
+    }
+}
+
+void MainWindow::onHistogramsFinished() {
+    m_histogramInFlight = false;
+    const CurvesProcessor::ImageHistograms histograms = m_histogramWatcher->result();
+
+    if (m_inFlightHistogramGeneration == m_histogramGeneration && !m_document.isEmpty()) {
+        m_curvesPanel->setHistograms(histograms);
+    }
+
+    if (m_histogramDirty) {
+        startPendingHistogramComputation();
+    }
+}
+
 void MainWindow::showSettingsDialog() {
     QMessageBox::information(
         this, QStringLiteral("Settings"),
@@ -770,12 +867,74 @@ void MainWindow::commitImageEdit(const QImage& editedImage, const QString& descr
         return;
     }
 
+    invalidatePreviewAndResetCurves();
     m_document.applyEdit(editedImage, description);
     m_canvas->setImage(m_document.image());
     updateUiState();
     updateWindowTitle();
     updateDocumentInfo();
+    refreshCurvesHistograms();
     statusBar()->showMessage(QStringLiteral("Applied: %1").arg(description), 3000);
+}
+
+void MainWindow::invalidatePreviewAndResetCurves() {
+    ++m_previewGeneration;
+    m_previewDirty = false;
+    m_cachedPreviewImage = QImage();
+    m_cachedPreviewGeneration = 0;
+
+    if (m_curvesPanel) {
+        m_curvesPanel->resetAllCurvesSilently();
+    }
+}
+
+void MainWindow::startPendingCurvesPreview() {
+    if (!m_previewDirty || m_document.isEmpty() || !m_curvesPanel->isLivePreviewEnabled() ||
+        !m_curvesPanel->hasPendingChanges()) {
+        m_previewDirty = false;
+        return;
+    }
+
+    m_previewDirty = false;
+    m_previewInFlight = true;
+    m_inFlightPreviewGeneration = m_previewGeneration;
+
+    const QImage source = m_document.image();
+    const CurvesProcessor::CurvesLuts luts = m_curvesPanel->currentLuts();
+    m_previewWatcher->setFuture(m_processor.processAsync(
+        source, [luts](const QImage& img) { return CurvesProcessor::applyCurves(img, luts); }));
+}
+
+void MainWindow::refreshCurvesHistograms() {
+    ++m_histogramGeneration;
+
+    if (m_document.isEmpty()) {
+        m_histogramDirty = false;
+        if (m_curvesPanel) {
+            m_curvesPanel->clearHistograms();
+        }
+        return;
+    }
+
+    m_histogramDirty = true;
+    if (!m_histogramInFlight) {
+        startPendingHistogramComputation();
+    }
+}
+
+void MainWindow::startPendingHistogramComputation() {
+    if (!m_histogramDirty || m_document.isEmpty()) {
+        m_histogramDirty = false;
+        return;
+    }
+
+    m_histogramDirty = false;
+    m_histogramInFlight = true;
+    m_inFlightHistogramGeneration = m_histogramGeneration;
+
+    const QImage source = m_document.image();
+    m_histogramWatcher->setFuture(
+        QtConcurrent::run([source]() { return CurvesProcessor::computeHistograms(source); }));
 }
 
 bool MainWindow::maybeSave() {

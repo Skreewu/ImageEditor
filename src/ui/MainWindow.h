@@ -1,12 +1,18 @@
 #pragma once
 
 #include "core/ImageDocument.h"
+#include "core/ImageProcessor.h"
+#include "core/curves/CurvesProcessor.h"
 #include "ui/panels/EffectsPanel.h"
 
 #include <QByteArray>
+#include <QFutureWatcher>
+#include <QImage>
 #include <QMainWindow>
 #include <QPoint>
 #include <QRect>
+
+#include <cstdint>
 
 class CurvesPanel;
 class ImageCanvas;
@@ -27,6 +33,9 @@ class MainWindow : public QMainWindow {
 public:
     /// @brief Constructs the main application window.
     explicit MainWindow(QWidget* parent = nullptr);
+
+    /// @brief Waits for any background processing tasks before destroying the window.
+    ~MainWindow() override;
 
 protected:
     /// @brief Handles window close requests, prompting for unsaved changes and saving layout.
@@ -90,6 +99,18 @@ private slots:
     /// @brief Updates cursor pixel coordinates in the status bar.
     void onCursorImagePositionChanged(const QPoint& imagePos, bool insideImage);
 
+    /// @brief Schedules an asynchronous live preview when Color Curves parameters change.
+    void onCurvesPreviewChanged();
+
+    /// @brief Commits the current Color Curves adjustment to the document undo history.
+    void onCurvesApplyRequested(const CurvesProcessor::CurvesLuts& luts);
+
+    /// @brief Displays the finished background preview image if still up to date.
+    void onPreviewFinished();
+
+    /// @brief Updates the Color Curves panel with freshly computed background histograms.
+    void onHistogramsFinished();
+
     /// @brief Displays a placeholder dialog for application settings (Step 5).
     void showSettingsDialog();
 
@@ -130,6 +151,18 @@ private:
     /// @brief Commits an edited image to the document and refreshes canvas, title, and metadata.
     void commitImageEdit(const QImage& editedImage, const QString& description);
 
+    /// @brief Invalidates any in-flight preview and resets curve controls to linear identity.
+    void invalidatePreviewAndResetCurves();
+
+    /// @brief Starts the latest coalesced asynchronous curves preview task if pending.
+    void startPendingCurvesPreview();
+
+    /// @brief Triggers asynchronous histogram recomputation for the active document image.
+    void refreshCurvesHistograms();
+
+    /// @brief Starts the latest coalesced asynchronous histogram task if pending.
+    void startPendingHistogramComputation();
+
     /// @brief Prompts the user to save unsaved changes before a destructive action.
     bool maybeSave();
 
@@ -155,7 +188,23 @@ private:
     void saveWindowLayout() const;
 
     ImageDocument m_document;
+    ImageProcessor m_processor;
     ImageCanvas* m_canvas = nullptr;
+
+    // Async preview & histogram state
+    QFutureWatcher<QImage>* m_previewWatcher = nullptr;
+    uint64_t m_previewGeneration = 0;
+    uint64_t m_inFlightPreviewGeneration = 0;
+    bool m_previewInFlight = false;
+    bool m_previewDirty = false;
+    QImage m_cachedPreviewImage;
+    uint64_t m_cachedPreviewGeneration = 0;
+
+    QFutureWatcher<CurvesProcessor::ImageHistograms>* m_histogramWatcher = nullptr;
+    uint64_t m_histogramGeneration = 0;
+    uint64_t m_inFlightHistogramGeneration = 0;
+    bool m_histogramInFlight = false;
+    bool m_histogramDirty = false;
 
     // Dock panels
     QDockWidget* m_effectsDock = nullptr;
