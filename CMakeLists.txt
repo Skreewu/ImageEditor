@@ -36,6 +36,12 @@ add_executable(ImageEditor WIN32 MACOSX_BUNDLE
     src/ui/ImageCanvas.h
     src/ui/MainWindow.cpp
     src/ui/MainWindow.h
+    src/ui/panels/CurvesPanel.cpp
+    src/ui/panels/CurvesPanel.h
+    src/ui/panels/EffectsPanel.cpp
+    src/ui/panels/EffectsPanel.h
+    src/ui/panels/ImageInfoPanel.cpp
+    src/ui/panels/ImageInfoPanel.h
 )
 
 target_link_libraries(ImageEditor
