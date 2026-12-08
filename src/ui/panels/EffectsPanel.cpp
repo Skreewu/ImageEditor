@@ -1,7 +1,9 @@
 #include "ui/panels/EffectsPanel.h"
 
 #include "core/filters/ChromaticAberrationFilter.h"
+#include "core/filters/PixelSortingFilter.h"
 #include "ui/filters/ChromaticAberrationWidget.h"
+#include "ui/filters/PixelSortingWidget.h"
 
 #include <QCheckBox>
 #include <QComboBox>
@@ -39,11 +41,16 @@ EffectsPanel::EffectsPanel(QWidget* parent) : QWidget(parent) {
         }
     });
 
+    m_pixelSortingWidget = new PixelSortingWidget(m_pagesStack);
+    connect(m_pixelSortingWidget, &PixelSortingWidget::parametersChanged, this, [this]() {
+        updateButtonStates();
+        if (!m_suppressSignals) {
+            emit previewChanged();
+        }
+    });
+
     m_pagesStack->addWidget(m_chromaticWidget);
-    m_pagesStack->addWidget(createEffectPlaceholderPage(
-        QStringLiteral("Pixel Sorting"),
-        QStringLiteral("Brightness threshold and sorting direction controls will be added in "
-                       "Step 4.2.")));
+    m_pagesStack->addWidget(m_pixelSortingWidget);
     m_pagesStack->addWidget(createEffectPlaceholderPage(
         QStringLiteral("Grayscale & Dithering"),
         QStringLiteral("Grayscale conversion and error-diffusion dithering options will be added "
@@ -125,6 +132,7 @@ bool EffectsPanel::hasPendingChanges() const {
         case EffectType::ChromaticAberration:
             return !m_chromaticWidget->isIdentity();
         case EffectType::PixelSorting:
+            return !m_pixelSortingWidget->parameters().isIdentity();
         case EffectType::GrayscaleDithering:
         case EffectType::Vhs:
             return false;
@@ -141,7 +149,12 @@ ImageProcessor::FilterOperation EffectsPanel::createCurrentOperation() const {
                 return ChromaticAberrationFilter::apply(sourceImage, parameters);
             };
         }
-        case EffectType::PixelSorting:
+        case EffectType::PixelSorting: {
+            const PixelSortingFilter::Parameters parameters = m_pixelSortingWidget->parameters();
+            return [parameters](const QImage& sourceImage) {
+                return PixelSortingFilter::apply(sourceImage, parameters);
+            };
+        }
         case EffectType::GrayscaleDithering:
         case EffectType::Vhs:
             return {};
@@ -155,6 +168,8 @@ void EffectsPanel::resetCurrentEffect() {
             m_chromaticWidget->reset();
             break;
         case EffectType::PixelSorting:
+            m_pixelSortingWidget->reset();
+            break;
         case EffectType::GrayscaleDithering:
         case EffectType::Vhs:
             break;
@@ -165,6 +180,7 @@ void EffectsPanel::resetCurrentEffect() {
 void EffectsPanel::resetAllEffectsSilently() {
     m_suppressSignals = true;
     m_chromaticWidget->resetSilently();
+    m_pixelSortingWidget->resetSilently();
     m_suppressSignals = false;
     updateButtonStates();
 }
@@ -196,7 +212,21 @@ QWidget* EffectsPanel::createEffectPlaceholderPage(const QString& title,
 }
 
 bool EffectsPanel::isCurrentEffectImplemented() const {
-    return currentEffect() == EffectType::ChromaticAberration;
+    const EffectType effect = currentEffect();
+    return effect == EffectType::ChromaticAberration || effect == EffectType::PixelSorting;
+}
+
+bool EffectsPanel::canResetCurrentEffect() const {
+    switch (currentEffect()) {
+        case EffectType::ChromaticAberration:
+            return !m_chromaticWidget->isIdentity();
+        case EffectType::PixelSorting:
+            return !m_pixelSortingWidget->isDefault();
+        case EffectType::GrayscaleDithering:
+        case EffectType::Vhs:
+            return false;
+    }
+    return false;
 }
 
 void EffectsPanel::updateButtonStates() {
@@ -204,6 +234,6 @@ void EffectsPanel::updateButtonStates() {
     const bool pending = implemented && hasPendingChanges();
 
     m_livePreviewCheckBox->setEnabled(implemented);
-    m_resetButton->setEnabled(pending);
+    m_resetButton->setEnabled(implemented && canResetCurrentEffect());
     m_applyButton->setEnabled(pending);
 }
