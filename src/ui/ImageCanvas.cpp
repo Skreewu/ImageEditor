@@ -29,7 +29,8 @@ void ImageCanvas::paintEvent(QPaintEvent* event) {
     painter.fillRect(rect(), palette().window());
 
     if (m_image.isNull()) {
-        painter.drawText(rect(), Qt::AlignCenter, QStringLiteral("No image loaded"));
+        painter.drawText(rect(), Qt::AlignCenter,
+                         QStringLiteral("No image loaded\nUse File -> Open or drop an image here"));
         return;
     }
 
