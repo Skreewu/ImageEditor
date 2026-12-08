@@ -74,3 +74,10 @@ endif()
 
 include(cmake/DeployQt.cmake)
 deploy_qt_runtime(ImageEditor)
+
+option(IMAGEEDITOR_BUILD_TESTS "Build unit tests for ImageEditorCore" ON)
+if(IMAGEEDITOR_BUILD_TESTS)
+    enable_testing()
+    find_package(Qt6 REQUIRED COMPONENTS Test)
+    add_subdirectory(tests)
+endif()
