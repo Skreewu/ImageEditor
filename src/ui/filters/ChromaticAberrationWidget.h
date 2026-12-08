@@ -20,7 +20,7 @@ public:
     explicit ChromaticAberrationWidget(QWidget* parent = nullptr);
 
     /// @brief Returns the currently configured chromatic aberration parameters.
-    ChromaticAberrationFilter::Params params() const;
+    ChromaticAberrationFilter::Parameters parameters() const;
 
     /// @brief Returns whether all channel offsets are zero.
     bool isIdentity() const;
@@ -38,9 +38,9 @@ signals:
 private:
     struct ChannelControls {
         QSlider* xSlider = nullptr;
-        QSpinBox* xSpin = nullptr;
+        QSpinBox* xSpinBox = nullptr;
         QSlider* ySlider = nullptr;
-        QSpinBox* ySpin = nullptr;
+        QSpinBox* ySpinBox = nullptr;
     };
 
     /// @brief Builds a compact group box with synchronized X and Y offset sliders/spinboxes.
@@ -50,8 +50,8 @@ private:
     void notifyChanged();
 
     bool m_suppressSignals = false;
-    ChannelControls m_red;
-    ChannelControls m_green;
-    ChannelControls m_blue;
-    QComboBox* m_edgeModeCombo = nullptr;
+    ChannelControls m_redChannel;
+    ChannelControls m_greenChannel;
+    ChannelControls m_blueChannel;
+    QComboBox* m_edgeModeComboBox = nullptr;
 };

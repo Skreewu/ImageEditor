@@ -83,11 +83,12 @@ void ImageCanvas::fitToWindow() {
         return;
     }
 
-    const double availableW = std::max(1.0, static_cast<double>(width()) - kFitPaddingPixels * 2.0);
-    const double availableH =
+    const double availableWidth =
+        std::max(1.0, static_cast<double>(width()) - kFitPaddingPixels * 2.0);
+    const double availableHeight =
         std::max(1.0, static_cast<double>(height()) - kFitPaddingPixels * 2.0);
-    const double scaleX = availableW / static_cast<double>(m_image.width());
-    const double scaleY = availableH / static_cast<double>(m_image.height());
+    const double scaleX = availableWidth / static_cast<double>(m_image.width());
+    const double scaleY = availableHeight / static_cast<double>(m_image.height());
     const double fittedZoom = std::clamp(std::min(scaleX, scaleY), kMinZoom, kMaxZoom);
 
     m_panOffset = QPointF();
@@ -166,23 +167,23 @@ void ImageCanvas::paintEvent(QPaintEvent* event) {
         return;
     }
 
-    const QRectF imgWidgetRect = imageRectInWidget();
+    const QRectF imageWidgetRect = imageRectInWidget();
 
     painter.save();
-    painter.setClipRect(imgWidgetRect);
-    painter.fillRect(imgWidgetRect, m_checkerBrush);
+    painter.setClipRect(imageWidgetRect);
+    painter.fillRect(imageWidgetRect, m_checkerBrush);
     painter.restore();
 
     const bool useSmoothTransform = m_zoomFactor < kNearestNeighborZoomThreshold;
     painter.setRenderHint(QPainter::SmoothPixmapTransform, useSmoothTransform);
-    painter.drawImage(imgWidgetRect, m_image);
+    painter.drawImage(imageWidgetRect, m_image);
 
     painter.setPen(QPen(QColor(80, 80, 80), 1.0));
     painter.setBrush(Qt::NoBrush);
-    painter.drawRect(imgWidgetRect);
+    painter.drawRect(imageWidgetRect);
 
     if (m_toolMode == ToolMode::Crop && hasCropSelection()) {
-        paintCropOverlay(painter, imgWidgetRect);
+        paintCropOverlay(painter, imageWidgetRect);
     }
 }
 
@@ -227,9 +228,9 @@ void ImageCanvas::mousePressEvent(QMouseEvent* event) {
 
     if (event->button() == Qt::LeftButton && m_toolMode == ToolMode::Crop) {
         const CropDragMode hit = hitTestCropHandle(widgetPos);
-        const QPointF imgPos = clampToImageBounds(widgetToImage(widgetPos), m_image.size());
+        const QPointF imagePos = clampToImageBounds(widgetToImage(widgetPos), m_image.size());
 
-        m_cropDragStartImagePos = imgPos;
+        m_cropDragStartImagePos = imagePos;
         m_cropStartRect = m_cropRect;
 
         if (hit != CropDragMode::None) {
@@ -245,7 +246,7 @@ void ImageCanvas::mousePressEvent(QMouseEvent* event) {
             }
         } else {
             m_cropDragMode = CropDragMode::Creating;
-            m_cropAnchor = imgPos;
+            m_cropAnchor = imagePos;
             setCropRectInternal(QRect());
         }
 
@@ -263,9 +264,9 @@ void ImageCanvas::mouseMoveEvent(QMouseEvent* event) {
     }
 
     const QPointF widgetPos = event->position();
-    const QPointF imgPos = widgetToImage(widgetPos);
-    const QPoint pixelPos(static_cast<int>(std::floor(imgPos.x())),
-                          static_cast<int>(std::floor(imgPos.y())));
+    const QPointF imagePos = widgetToImage(widgetPos);
+    const QPoint pixelPos(static_cast<int>(std::floor(imagePos.x())),
+                          static_cast<int>(std::floor(imagePos.y())));
     const bool insideImage = m_image.rect().contains(pixelPos);
     emit cursorImagePositionChanged(pixelPos, insideImage);
 
@@ -279,7 +280,7 @@ void ImageCanvas::mouseMoveEvent(QMouseEvent* event) {
     }
 
     if (m_cropDragMode != CropDragMode::None) {
-        updateCropDrag(clampToImageBounds(imgPos, m_image.size()));
+        updateCropDrag(clampToImageBounds(imagePos, m_image.size()));
         event->accept();
         return;
     }
@@ -391,15 +392,15 @@ QRectF ImageCanvas::imageRectInWidget() const {
 }
 
 QPointF ImageCanvas::widgetToImage(const QPointF& widgetPos) const {
-    const QRectF imgRect = imageRectInWidget();
-    return QPointF((widgetPos.x() - imgRect.left()) / m_zoomFactor,
-                   (widgetPos.y() - imgRect.top()) / m_zoomFactor);
+    const QRectF imageRect = imageRectInWidget();
+    return QPointF((widgetPos.x() - imageRect.left()) / m_zoomFactor,
+                   (widgetPos.y() - imageRect.top()) / m_zoomFactor);
 }
 
 QPointF ImageCanvas::imageToWidget(const QPointF& imagePos) const {
-    const QRectF imgRect = imageRectInWidget();
-    return QPointF(imgRect.left() + imagePos.x() * m_zoomFactor,
-                   imgRect.top() + imagePos.y() * m_zoomFactor);
+    const QRectF imageRect = imageRectInWidget();
+    return QPointF(imageRect.left() + imagePos.x() * m_zoomFactor,
+                   imageRect.top() + imagePos.y() * m_zoomFactor);
 }
 
 void ImageCanvas::zoomAt(double newZoom, const QPointF& anchorWidgetPos) {
@@ -409,13 +410,13 @@ void ImageCanvas::zoomAt(double newZoom, const QPointF& anchorWidgetPos) {
     }
 
     if (!m_image.isNull()) {
-        const QPointF imgAnchor = widgetToImage(anchorWidgetPos);
+        const QPointF imageAnchor = widgetToImage(anchorWidgetPos);
         m_zoomFactor = clampedZoom;
 
         const QSizeF scaledSize = QSizeF(m_image.size()) * m_zoomFactor;
         const QPointF baseTopLeft((static_cast<double>(width()) - scaledSize.width()) * 0.5,
                                   (static_cast<double>(height()) - scaledSize.height()) * 0.5);
-        const QPointF newAnchorBasePos = baseTopLeft + imgAnchor * m_zoomFactor;
+        const QPointF newAnchorBasePos = baseTopLeft + imageAnchor * m_zoomFactor;
         m_panOffset = anchorWidgetPos - newAnchorBasePos;
     } else {
         m_zoomFactor = clampedZoom;
@@ -425,7 +426,7 @@ void ImageCanvas::zoomAt(double newZoom, const QPointF& anchorWidgetPos) {
     emit zoomChanged(m_zoomFactor);
 }
 
-void ImageCanvas::paintCropOverlay(QPainter& painter, const QRectF& imgWidgetRect) const {
+void ImageCanvas::paintCropOverlay(QPainter& painter, const QRectF& imageWidgetRect) const {
     const QPointF topLeft = imageToWidget(QPointF(m_cropRect.left(), m_cropRect.top()));
     const QPointF bottomRight =
         imageToWidget(QPointF(m_cropRect.right() + 1, m_cropRect.bottom() + 1));
@@ -434,18 +435,20 @@ void ImageCanvas::paintCropOverlay(QPainter& painter, const QRectF& imgWidgetRec
     // Darken image areas outside the crop selection.
     const QColor maskColor(0, 0, 0, 125);
     painter.save();
-    painter.setClipRect(imgWidgetRect);
-    painter.fillRect(QRectF(imgWidgetRect.left(), imgWidgetRect.top(), imgWidgetRect.width(),
-                            cropWidgetRect.top() - imgWidgetRect.top()),
+    painter.setClipRect(imageWidgetRect);
+    painter.fillRect(QRectF(imageWidgetRect.left(), imageWidgetRect.top(), imageWidgetRect.width(),
+                            cropWidgetRect.top() - imageWidgetRect.top()),
                      maskColor);
-    painter.fillRect(QRectF(imgWidgetRect.left(), cropWidgetRect.bottom(), imgWidgetRect.width(),
-                            imgWidgetRect.bottom() - cropWidgetRect.bottom()),
+    painter.fillRect(QRectF(imageWidgetRect.left(), cropWidgetRect.bottom(),
+                            imageWidgetRect.width(),
+                            imageWidgetRect.bottom() - cropWidgetRect.bottom()),
                      maskColor);
-    painter.fillRect(QRectF(imgWidgetRect.left(), cropWidgetRect.top(),
-                            cropWidgetRect.left() - imgWidgetRect.left(), cropWidgetRect.height()),
+    painter.fillRect(QRectF(imageWidgetRect.left(), cropWidgetRect.top(),
+                            cropWidgetRect.left() - imageWidgetRect.left(),
+                            cropWidgetRect.height()),
                      maskColor);
     painter.fillRect(QRectF(cropWidgetRect.right(), cropWidgetRect.top(),
-                            imgWidgetRect.right() - cropWidgetRect.right(),
+                            imageWidgetRect.right() - cropWidgetRect.right(),
                             cropWidgetRect.height()),
                      maskColor);
     painter.restore();
@@ -453,16 +456,16 @@ void ImageCanvas::paintCropOverlay(QPainter& painter, const QRectF& imgWidgetRec
     // Rule-of-thirds guides.
     if (cropWidgetRect.width() > 24.0 && cropWidgetRect.height() > 24.0) {
         painter.setPen(QPen(QColor(255, 255, 255, 110), 1.0, Qt::DashLine));
-        const double thirdW = cropWidgetRect.width() / 3.0;
-        const double thirdH = cropWidgetRect.height() / 3.0;
-        painter.drawLine(QPointF(cropWidgetRect.left() + thirdW, cropWidgetRect.top()),
-                         QPointF(cropWidgetRect.left() + thirdW, cropWidgetRect.bottom()));
-        painter.drawLine(QPointF(cropWidgetRect.left() + 2.0 * thirdW, cropWidgetRect.top()),
-                         QPointF(cropWidgetRect.left() + 2.0 * thirdW, cropWidgetRect.bottom()));
-        painter.drawLine(QPointF(cropWidgetRect.left(), cropWidgetRect.top() + thirdH),
-                         QPointF(cropWidgetRect.right(), cropWidgetRect.top() + thirdH));
-        painter.drawLine(QPointF(cropWidgetRect.left(), cropWidgetRect.top() + 2.0 * thirdH),
-                         QPointF(cropWidgetRect.right(), cropWidgetRect.top() + 2.0 * thirdH));
+        const double thirdWidth = cropWidgetRect.width() / 3.0;
+        const double thirdHeight = cropWidgetRect.height() / 3.0;
+        painter.drawLine(QPointF(cropWidgetRect.left() + thirdWidth, cropWidgetRect.top()),
+                         QPointF(cropWidgetRect.left() + thirdWidth, cropWidgetRect.bottom()));
+        painter.drawLine(QPointF(cropWidgetRect.left() + 2.0 * thirdWidth, cropWidgetRect.top()),
+                         QPointF(cropWidgetRect.left() + 2.0 * thirdWidth, cropWidgetRect.bottom()));
+        painter.drawLine(QPointF(cropWidgetRect.left(), cropWidgetRect.top() + thirdHeight),
+                         QPointF(cropWidgetRect.right(), cropWidgetRect.top() + thirdHeight));
+        painter.drawLine(QPointF(cropWidgetRect.left(), cropWidgetRect.top() + 2.0 * thirdHeight),
+                         QPointF(cropWidgetRect.right(), cropWidgetRect.top() + 2.0 * thirdHeight));
     }
 
     // High-contrast double border.
@@ -579,8 +582,8 @@ void ImageCanvas::updateHoverCursor(const QPointF& widgetPos) {
 }
 
 QRect ImageCanvas::computeCornerCropRect(const QPointF& anchor, const QPointF& current) const {
-    const double imgW = static_cast<double>(m_image.width());
-    const double imgH = static_cast<double>(m_image.height());
+    const double imageWidth = static_cast<double>(m_image.width());
+    const double imageHeight = static_cast<double>(m_image.height());
 
     if (m_cropAspectRatio <= 0.0) {
         const double x1 = std::min(anchor.x(), current.x());
@@ -608,45 +611,46 @@ QRect ImageCanvas::computeCornerCropRect(const QPointF& anchor, const QPointF& c
 
     const double signX = dx >= 0.0 ? 1.0 : -1.0;
     const double signY = dy >= 0.0 ? 1.0 : -1.0;
-    const double maxW = signX > 0.0 ? (imgW - anchor.x()) : anchor.x();
-    const double maxH = signY > 0.0 ? (imgH - anchor.y()) : anchor.y();
+    const double maxWidth = signX > 0.0 ? (imageWidth - anchor.x()) : anchor.x();
+    const double maxHeight = signY > 0.0 ? (imageHeight - anchor.y()) : anchor.y();
 
-    double w = std::abs(dx);
-    double h = std::abs(dy);
-    if (w / m_cropAspectRatio >= h) {
-        h = w / m_cropAspectRatio;
+    double widthValue = std::abs(dx);
+    double heightValue = std::abs(dy);
+    if (widthValue / m_cropAspectRatio >= heightValue) {
+        heightValue = widthValue / m_cropAspectRatio;
     } else {
-        w = h * m_cropAspectRatio;
+        widthValue = heightValue * m_cropAspectRatio;
     }
 
-    if (w > maxW) {
-        w = maxW;
-        h = w / m_cropAspectRatio;
+    if (widthValue > maxWidth) {
+        widthValue = maxWidth;
+        heightValue = widthValue / m_cropAspectRatio;
     }
-    if (h > maxH) {
-        h = maxH;
-        w = h * m_cropAspectRatio;
+    if (heightValue > maxHeight) {
+        heightValue = maxHeight;
+        widthValue = heightValue * m_cropAspectRatio;
     }
 
-    const int iw = std::clamp(static_cast<int>(std::lround(w)), 0, m_image.width());
-    const int ih = std::clamp(static_cast<int>(std::lround(h)), 0, m_image.height());
-    if (iw < 1 || ih < 1) {
+    const int cropWidth = std::clamp(static_cast<int>(std::lround(widthValue)), 0, m_image.width());
+    const int cropHeight =
+        std::clamp(static_cast<int>(std::lround(heightValue)), 0, m_image.height());
+    if (cropWidth < 1 || cropHeight < 1) {
         return QRect();
     }
 
-    const double endX = anchor.x() + signX * static_cast<double>(iw);
-    const double endY = anchor.y() + signY * static_cast<double>(ih);
-    const int left =
-        std::clamp(static_cast<int>(std::lround(std::min(anchor.x(), endX))), 0, m_image.width() - iw);
+    const double endX = anchor.x() + signX * static_cast<double>(cropWidth);
+    const double endY = anchor.y() + signY * static_cast<double>(cropHeight);
+    const int left = std::clamp(static_cast<int>(std::lround(std::min(anchor.x(), endX))), 0,
+                                m_image.width() - cropWidth);
     const int top = std::clamp(static_cast<int>(std::lround(std::min(anchor.y(), endY))), 0,
-                               m_image.height() - ih);
+                               m_image.height() - cropHeight);
 
-    return QRect(left, top, iw, ih);
+    return QRect(left, top, cropWidth, cropHeight);
 }
 
 void ImageCanvas::updateCropDrag(const QPointF& imagePos) {
-    const int imgW = m_image.width();
-    const int imgH = m_image.height();
+    const int imageWidth = m_image.width();
+    const int imageHeight = m_image.height();
 
     if (m_cropDragMode == CropDragMode::Creating || m_cropDragMode == CropDragMode::TopLeft ||
         m_cropDragMode == CropDragMode::TopRight || m_cropDragMode == CropDragMode::BottomLeft ||
@@ -659,10 +663,10 @@ void ImageCanvas::updateCropDrag(const QPointF& imagePos) {
         const QPointF delta = imagePos - m_cropDragStartImagePos;
         const int newLeft = std::clamp(
             m_cropStartRect.left() + static_cast<int>(std::lround(delta.x())), 0,
-            imgW - m_cropStartRect.width());
+            imageWidth - m_cropStartRect.width());
         const int newTop = std::clamp(
             m_cropStartRect.top() + static_cast<int>(std::lround(delta.y())), 0,
-            imgH - m_cropStartRect.height());
+            imageHeight - m_cropStartRect.height());
         setCropRectInternal(
             QRect(newLeft, newTop, m_cropStartRect.width(), m_cropStartRect.height()));
         return;
@@ -678,11 +682,13 @@ void ImageCanvas::updateCropDrag(const QPointF& imagePos) {
         if (m_cropDragMode == CropDragMode::Left) {
             left = std::clamp(static_cast<int>(std::lround(imagePos.x())), 0, right);
         } else if (m_cropDragMode == CropDragMode::Right) {
-            right = std::clamp(static_cast<int>(std::lround(imagePos.x())) - 1, left, imgW - 1);
+            right = std::clamp(static_cast<int>(std::lround(imagePos.x())) - 1, left,
+                               imageWidth - 1);
         } else if (m_cropDragMode == CropDragMode::Top) {
             top = std::clamp(static_cast<int>(std::lround(imagePos.y())), 0, bottom);
         } else if (m_cropDragMode == CropDragMode::Bottom) {
-            bottom = std::clamp(static_cast<int>(std::lround(imagePos.y())) - 1, top, imgH - 1);
+            bottom = std::clamp(static_cast<int>(std::lround(imagePos.y())) - 1, top,
+                                imageHeight - 1);
         }
 
         setCropRectInternal(QRect(QPoint(left, top), QPoint(right, bottom)));
@@ -690,8 +696,8 @@ void ImageCanvas::updateCropDrag(const QPointF& imagePos) {
     }
 
     // Side handles with locked aspect ratio.
-    const double dImgW = static_cast<double>(imgW);
-    const double dImgH = static_cast<double>(imgH);
+    const double imageWidthF = static_cast<double>(imageWidth);
+    const double imageHeightF = static_cast<double>(imageHeight);
 
     if (m_cropDragMode == CropDragMode::Left || m_cropDragMode == CropDragMode::Right) {
         const double centerY =
@@ -699,50 +705,56 @@ void ImageCanvas::updateCropDrag(const QPointF& imagePos) {
         const double fixedX = m_cropDragMode == CropDragMode::Right
                                   ? static_cast<double>(m_cropStartRect.left())
                                   : static_cast<double>(m_cropStartRect.right() + 1);
-        const double maxW = m_cropDragMode == CropDragMode::Right ? (dImgW - fixedX) : fixedX;
+        const double maxWidth =
+            m_cropDragMode == CropDragMode::Right ? (imageWidthF - fixedX) : fixedX;
 
-        double w = m_cropDragMode == CropDragMode::Right ? (imagePos.x() - fixedX)
-                                                         : (fixedX - imagePos.x());
-        w = std::clamp(w, 1.0, maxW);
-        double h = w / m_cropAspectRatio;
-        if (h > dImgH) {
-            h = dImgH;
-            w = h * m_cropAspectRatio;
+        double widthValue = m_cropDragMode == CropDragMode::Right ? (imagePos.x() - fixedX)
+                                                                  : (fixedX - imagePos.x());
+        widthValue = std::clamp(widthValue, 1.0, maxWidth);
+        double heightValue = widthValue / m_cropAspectRatio;
+        if (heightValue > imageHeightF) {
+            heightValue = imageHeightF;
+            widthValue = heightValue * m_cropAspectRatio;
         }
 
-        const int iw = std::clamp(static_cast<int>(std::lround(w)), 1, imgW);
-        const int ih = std::clamp(static_cast<int>(std::lround(h)), 1, imgH);
+        const int cropWidth = std::clamp(static_cast<int>(std::lround(widthValue)), 1, imageWidth);
+        const int cropHeight =
+            std::clamp(static_cast<int>(std::lround(heightValue)), 1, imageHeight);
         const int left = m_cropDragMode == CropDragMode::Right
-                             ? std::clamp(m_cropStartRect.left(), 0, imgW - iw)
-                             : std::clamp(m_cropStartRect.right() + 1 - iw, 0, imgW - iw);
-        const int top =
-            std::clamp(static_cast<int>(std::lround(centerY - ih * 0.5)), 0, imgH - ih);
-        setCropRectInternal(QRect(left, top, iw, ih));
+                             ? std::clamp(m_cropStartRect.left(), 0, imageWidth - cropWidth)
+                             : std::clamp(m_cropStartRect.right() + 1 - cropWidth, 0,
+                                          imageWidth - cropWidth);
+        const int top = std::clamp(static_cast<int>(std::lround(centerY - cropHeight * 0.5)), 0,
+                                   imageHeight - cropHeight);
+        setCropRectInternal(QRect(left, top, cropWidth, cropHeight));
     } else if (m_cropDragMode == CropDragMode::Top || m_cropDragMode == CropDragMode::Bottom) {
         const double centerX =
             static_cast<double>(m_cropStartRect.left()) + m_cropStartRect.width() * 0.5;
         const double fixedY = m_cropDragMode == CropDragMode::Bottom
                                   ? static_cast<double>(m_cropStartRect.top())
                                   : static_cast<double>(m_cropStartRect.bottom() + 1);
-        const double maxH = m_cropDragMode == CropDragMode::Bottom ? (dImgH - fixedY) : fixedY;
+        const double maxHeight =
+            m_cropDragMode == CropDragMode::Bottom ? (imageHeightF - fixedY) : fixedY;
 
-        double h = m_cropDragMode == CropDragMode::Bottom ? (imagePos.y() - fixedY)
-                                                          : (fixedY - imagePos.y());
-        h = std::clamp(h, 1.0, maxH);
-        double w = h * m_cropAspectRatio;
-        if (w > dImgW) {
-            w = dImgW;
-            h = w / m_cropAspectRatio;
+        double heightValue = m_cropDragMode == CropDragMode::Bottom ? (imagePos.y() - fixedY)
+                                                                    : (fixedY - imagePos.y());
+        heightValue = std::clamp(heightValue, 1.0, maxHeight);
+        double widthValue = heightValue * m_cropAspectRatio;
+        if (widthValue > imageWidthF) {
+            widthValue = imageWidthF;
+            heightValue = widthValue / m_cropAspectRatio;
         }
 
-        const int iw = std::clamp(static_cast<int>(std::lround(w)), 1, imgW);
-        const int ih = std::clamp(static_cast<int>(std::lround(h)), 1, imgH);
-        const int left =
-            std::clamp(static_cast<int>(std::lround(centerX - iw * 0.5)), 0, imgW - iw);
+        const int cropWidth = std::clamp(static_cast<int>(std::lround(widthValue)), 1, imageWidth);
+        const int cropHeight =
+            std::clamp(static_cast<int>(std::lround(heightValue)), 1, imageHeight);
+        const int left = std::clamp(static_cast<int>(std::lround(centerX - cropWidth * 0.5)), 0,
+                                    imageWidth - cropWidth);
         const int top = m_cropDragMode == CropDragMode::Bottom
-                            ? std::clamp(m_cropStartRect.top(), 0, imgH - ih)
-                            : std::clamp(m_cropStartRect.bottom() + 1 - ih, 0, imgH - ih);
-        setCropRectInternal(QRect(left, top, iw, ih));
+                            ? std::clamp(m_cropStartRect.top(), 0, imageHeight - cropHeight)
+                            : std::clamp(m_cropStartRect.bottom() + 1 - cropHeight, 0,
+                                         imageHeight - cropHeight);
+        setCropRectInternal(QRect(left, top, cropWidth, cropHeight));
     }
 }
 
@@ -754,30 +766,32 @@ void ImageCanvas::applyAspectRatioToSelection() {
     const QRect baseRect = hasCropSelection() ? m_cropRect : m_image.rect();
     const QPointF center = QRectF(baseRect).center();
 
-    double w = static_cast<double>(baseRect.width());
-    double h = w / m_cropAspectRatio;
-    if (h > static_cast<double>(baseRect.height())) {
-        h = static_cast<double>(baseRect.height());
-        w = h * m_cropAspectRatio;
+    double widthValue = static_cast<double>(baseRect.width());
+    double heightValue = widthValue / m_cropAspectRatio;
+    if (heightValue > static_cast<double>(baseRect.height())) {
+        heightValue = static_cast<double>(baseRect.height());
+        widthValue = heightValue * m_cropAspectRatio;
     }
 
-    if (w > static_cast<double>(m_image.width())) {
-        w = static_cast<double>(m_image.width());
-        h = w / m_cropAspectRatio;
+    if (widthValue > static_cast<double>(m_image.width())) {
+        widthValue = static_cast<double>(m_image.width());
+        heightValue = widthValue / m_cropAspectRatio;
     }
-    if (h > static_cast<double>(m_image.height())) {
-        h = static_cast<double>(m_image.height());
-        w = h * m_cropAspectRatio;
+    if (heightValue > static_cast<double>(m_image.height())) {
+        heightValue = static_cast<double>(m_image.height());
+        widthValue = heightValue * m_cropAspectRatio;
     }
 
-    const int iw = std::clamp(static_cast<int>(std::lround(w)), 1, m_image.width());
-    const int ih = std::clamp(static_cast<int>(std::lround(h)), 1, m_image.height());
-    const int left =
-        std::clamp(static_cast<int>(std::lround(center.x() - iw * 0.5)), 0, m_image.width() - iw);
-    const int top =
-        std::clamp(static_cast<int>(std::lround(center.y() - ih * 0.5)), 0, m_image.height() - ih);
+    const int cropWidth =
+        std::clamp(static_cast<int>(std::lround(widthValue)), 1, m_image.width());
+    const int cropHeight =
+        std::clamp(static_cast<int>(std::lround(heightValue)), 1, m_image.height());
+    const int left = std::clamp(static_cast<int>(std::lround(center.x() - cropWidth * 0.5)), 0,
+                                m_image.width() - cropWidth);
+    const int top = std::clamp(static_cast<int>(std::lround(center.y() - cropHeight * 0.5)), 0,
+                               m_image.height() - cropHeight);
 
-    setCropRectInternal(QRect(left, top, iw, ih));
+    setCropRectInternal(QRect(left, top, cropWidth, cropHeight));
 }
 
 void ImageCanvas::setCropRectInternal(const QRect& rect) {

@@ -27,7 +27,7 @@
 
 namespace {
 
-constexpr qreal kMaxCoord = static_cast<qreal>(CurveModel::kMaxLevel);
+constexpr qreal kMaxCoordinate = static_cast<qreal>(CurveModel::kMaxLevel);
 constexpr qreal kSceneMargin = 8.0;
 constexpr int kMinGraphSize = 200;
 constexpr int kPreferredGraphSize = 248;
@@ -70,8 +70,8 @@ protected:
 CurvesWidget::CurvesWidget(QWidget* parent) : QWidget(parent) {
     setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Maximum);
 
-    m_scene = new QGraphicsScene(-kSceneMargin, -kSceneMargin, kMaxCoord + kSceneMargin * 2.0,
-                                 kMaxCoord + kSceneMargin * 2.0, this);
+    m_scene = new QGraphicsScene(-kSceneMargin, -kSceneMargin, kMaxCoordinate + kSceneMargin * 2.0,
+                                 kMaxCoordinate + kSceneMargin * 2.0, this);
     m_scene->setBackgroundBrush(Qt::NoBrush);
 
     m_graphicsView = new SquareGraphicsView(m_scene, this);
@@ -87,20 +87,20 @@ CurvesWidget::CurvesWidget(QWidget* parent) : QWidget(parent) {
     rebuildGrid();
 
     // Subtle identity diagonal reference line from (0, 255) to (255, 0).
-    m_identityLineItem = m_scene->addLine(0.0, kMaxCoord, kMaxCoord, 0.0);
+    m_identityLineItem = m_scene->addLine(0.0, kMaxCoordinate, kMaxCoordinate, 0.0);
     m_identityLineItem->setZValue(-1.5);
 
-    m_borderItem = m_scene->addRect(0.0, 0.0, kMaxCoord, kMaxCoord);
+    m_borderItem = m_scene->addRect(0.0, 0.0, kMaxCoordinate, kMaxCoordinate);
     m_borderItem->setZValue(-0.5);
 
-    m_coordLabel = new QLabel(QStringLiteral("In: -, Out: -"), this);
-    m_coordLabel->setAlignment(Qt::AlignCenter);
+    m_coordinateLabel = new QLabel(QStringLiteral("In: -, Out: -"), this);
+    m_coordinateLabel->setAlignment(Qt::AlignCenter);
 
     auto* layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
     layout->setSpacing(4);
     layout->addWidget(m_graphicsView, 0, Qt::AlignHCenter);
-    layout->addWidget(m_coordLabel);
+    layout->addWidget(m_coordinateLabel);
 
     m_scene->installEventFilter(this);
     applyApplicationPalette();
@@ -186,35 +186,35 @@ void CurvesWidget::setChannelHistogram(int index, const CurvesProcessor::Histogr
     ChannelData& channel = *m_channels[static_cast<size_t>(index)];
 
     // Prefer interior bin max [1..254] so extreme clipped black/white spikes do not crush midtones.
-    int maxVal = 0;
+    int maxCount = 0;
     for (size_t i = 1; i + 1 < histogram.size(); ++i) {
-        maxVal = std::max(maxVal, histogram[i]);
+        maxCount = std::max(maxCount, histogram[i]);
     }
-    if (maxVal == 0) {
+    if (maxCount == 0) {
         for (int count : histogram) {
-            maxVal = std::max(maxVal, count);
+            maxCount = std::max(maxCount, count);
         }
     }
 
-    if (maxVal <= 0) {
+    if (maxCount <= 0) {
         channel.histogramItem->setPath(QPainterPath());
         return;
     }
 
     constexpr double kMaxBarHeight = 244.0;
-    QPainterPath histPath;
-    histPath.moveTo(0.0, kMaxCoord);
+    QPainterPath histogramPath;
+    histogramPath.moveTo(0.0, kMaxCoordinate);
     for (int i = 0; i < CurveModel::kLutSize; ++i) {
-        const double scaled =
-            std::min(kMaxCoord, (static_cast<double>(histogram[static_cast<size_t>(i)]) *
-                                 kMaxBarHeight) /
-                                    static_cast<double>(maxVal));
-        histPath.lineTo(static_cast<qreal>(i), kMaxCoord - scaled);
+        const double scaledHeight =
+            std::min(kMaxCoordinate, (static_cast<double>(histogram[static_cast<size_t>(i)]) *
+                                      kMaxBarHeight) /
+                                         static_cast<double>(maxCount));
+        histogramPath.lineTo(static_cast<qreal>(i), kMaxCoordinate - scaledHeight);
     }
-    histPath.lineTo(kMaxCoord, kMaxCoord);
-    histPath.closeSubpath();
+    histogramPath.lineTo(kMaxCoordinate, kMaxCoordinate);
+    histogramPath.closeSubpath();
 
-    channel.histogramItem->setPath(histPath);
+    channel.histogramItem->setPath(histogramPath);
     updateVisualAppearance();
 }
 
@@ -333,8 +333,8 @@ QVector<QVector<QPointF>> CurvesWidget::savePoints() const {
         QVector<QPointF> channelPoints;
         channelPoints.reserve(static_cast<qsizetype>(channel->points.size()));
         for (const MovablePoint* point : channel->points) {
-            const QPointF p = point->pos();
-            channelPoints.append(QPointF(p.x(), sceneToBrightnessY(p.y())));
+            const QPointF pointPosition = point->pos();
+            channelPoints.append(QPointF(pointPosition.x(), sceneToBrightnessY(pointPosition.y())));
         }
         result.append(channelPoints);
     }
@@ -349,17 +349,17 @@ void CurvesWidget::loadPoints(const QVector<QVector<QPointF>>& points) {
 
     for (size_t i = 0; i < m_channels.size(); ++i) {
         ChannelData& channel = *m_channels[i];
-        const QVector<QPointF>& srcPoints = points[static_cast<qsizetype>(i)];
+        const QVector<QPointF>& sourcePoints = points[static_cast<qsizetype>(i)];
 
         clearChannelPoints(channel);
 
-        if (srcPoints.size() < 2) {
+        if (sourcePoints.size() < 2) {
             initializeDefaultPoints(channel);
         } else {
-            for (const QPointF& brightnessPos : srcPoints) {
-                const qreal x = std::clamp(std::round(brightnessPos.x()), 0.0, kMaxCoord);
+            for (const QPointF& brightnessPoint : sourcePoints) {
+                const qreal x = std::clamp(std::round(brightnessPoint.x()), 0.0, kMaxCoordinate);
                 const qreal y = brightnessToSceneY(
-                    std::clamp(std::round(brightnessPos.y()), 0.0, kMaxCoord));
+                    std::clamp(std::round(brightnessPoint.y()), 0.0, kMaxCoordinate));
                 MovablePoint* point = createPoint(x, y, channel.curveColor, true);
                 channel.points.push_back(point);
             }
@@ -404,13 +404,16 @@ bool CurvesWidget::eventFilter(QObject* watched, QEvent* event) {
 
     if (event->type() == QEvent::GraphicsSceneMouseMove) {
         auto* mouseEvent = static_cast<QGraphicsSceneMouseEvent*>(event);
-        const QPointF pos = mouseEvent->scenePos();
-        if (pos.x() >= 0.0 && pos.x() <= kMaxCoord && pos.y() >= 0.0 && pos.y() <= kMaxCoord) {
-            const int inVal = static_cast<int>(std::lround(pos.x()));
-            const int outVal = static_cast<int>(std::lround(sceneToBrightnessY(pos.y())));
-            m_coordLabel->setText(QStringLiteral("In: %1, Out: %2").arg(inVal).arg(outVal));
+        const QPointF scenePosition = mouseEvent->scenePos();
+        if (scenePosition.x() >= 0.0 && scenePosition.x() <= kMaxCoordinate &&
+            scenePosition.y() >= 0.0 && scenePosition.y() <= kMaxCoordinate) {
+            const int inputLevel = static_cast<int>(std::lround(scenePosition.x()));
+            const int outputLevel =
+                static_cast<int>(std::lround(sceneToBrightnessY(scenePosition.y())));
+            m_coordinateLabel->setText(
+                QStringLiteral("In: %1, Out: %2").arg(inputLevel).arg(outputLevel));
         } else {
-            m_coordLabel->setText(QStringLiteral("In: -, Out: -"));
+            m_coordinateLabel->setText(QStringLiteral("In: -, Out: -"));
         }
         return false;
     }
@@ -425,14 +428,14 @@ bool CurvesWidget::eventFilter(QObject* watched, QEvent* event) {
             return false;
         }
 
-        const QPointF scenePos = mouseEvent->scenePos();
-        if (scenePos.x() < 0.0 || scenePos.x() > kMaxCoord || scenePos.y() < 0.0 ||
-            scenePos.y() > kMaxCoord) {
+        const QPointF scenePosition = mouseEvent->scenePos();
+        if (scenePosition.x() < 0.0 || scenePosition.x() > kMaxCoordinate ||
+            scenePosition.y() < 0.0 || scenePosition.y() > kMaxCoordinate) {
             return false;
         }
 
         // Let QGraphicsScene drag an existing point if one is already under the cursor.
-        const QList<QGraphicsItem*> itemsUnder = m_scene->items(scenePos);
+        const QList<QGraphicsItem*> itemsUnder = m_scene->items(scenePosition);
         for (QGraphicsItem* item : itemsUnder) {
             if (dynamic_cast<MovablePoint*>(item) != nullptr) {
                 return false;
@@ -440,8 +443,8 @@ bool CurvesWidget::eventFilter(QObject* watched, QEvent* event) {
         }
 
         ChannelData& channel = *m_channels[static_cast<size_t>(m_activeChannelIndex)];
-        const qreal newX = std::clamp(std::round(scenePos.x()), 1.0, kMaxCoord - 1.0);
-        const qreal newY = std::clamp(std::round(scenePos.y()), 0.0, kMaxCoord);
+        const qreal newX = std::clamp(std::round(scenePosition.x()), 1.0, kMaxCoordinate - 1.0);
+        const qreal newY = std::clamp(std::round(scenePosition.y()), 0.0, kMaxCoordinate);
 
         // Avoid placing two points on the same integer X column.
         for (const MovablePoint* existing : channel.points) {
@@ -504,11 +507,11 @@ void CurvesWidget::onPointDelete(MovablePoint* point) {
 }
 
 double CurvesWidget::sceneToBrightnessY(double sceneY) {
-    return kMaxCoord - sceneY;
+    return kMaxCoordinate - sceneY;
 }
 
 double CurvesWidget::brightnessToSceneY(double brightnessY) {
-    return kMaxCoord - brightnessY;
+    return kMaxCoordinate - brightnessY;
 }
 
 MovablePoint* CurvesWidget::createPoint(qreal sceneX, qreal sceneY, const QColor& color,
@@ -531,9 +534,9 @@ void CurvesWidget::rebuildGrid() {
     }
     m_gridLines.clear();
 
-    const QPalette pal = palette();
-    const bool isDark = pal.color(QPalette::Base).lightness() < 128;
-    const QColor textColor = pal.color(QPalette::Text);
+    const QPalette currentPalette = palette();
+    const bool isDark = currentPalette.color(QPalette::Base).lightness() < 128;
+    const QColor textColor = currentPalette.color(QPalette::Text);
 
     QColor minorColor = textColor;
     minorColor.setAlpha(isDark ? 55 : 45);
@@ -546,12 +549,12 @@ void CurvesWidget::rebuildGrid() {
     const int majorStep = m_gridStep * 2;
     for (int i = m_gridStep; i < CurveModel::kMaxLevel; i += m_gridStep) {
         const QPen& pen = (i % majorStep == 0) ? majorPen : minorPen;
-        auto* vLine = m_scene->addLine(i, 0.0, i, kMaxCoord, pen);
-        auto* hLine = m_scene->addLine(0.0, i, kMaxCoord, i, pen);
-        vLine->setZValue(-1.0);
-        hLine->setZValue(-1.0);
-        m_gridLines.push_back(vLine);
-        m_gridLines.push_back(hLine);
+        auto* verticalLine = m_scene->addLine(i, 0.0, i, kMaxCoordinate, pen);
+        auto* horizontalLine = m_scene->addLine(0.0, i, kMaxCoordinate, i, pen);
+        verticalLine->setZValue(-1.0);
+        horizontalLine->setZValue(-1.0);
+        m_gridLines.push_back(verticalLine);
+        m_gridLines.push_back(horizontalLine);
     }
 }
 
@@ -570,8 +573,8 @@ void CurvesWidget::sortChannelPoints(ChannelData& channel) {
 }
 
 void CurvesWidget::initializeDefaultPoints(ChannelData& channel) {
-    MovablePoint* startPoint = createPoint(0.0, kMaxCoord, channel.curveColor, false);
-    MovablePoint* endPoint = createPoint(kMaxCoord, 0.0, channel.curveColor, false);
+    MovablePoint* startPoint = createPoint(0.0, kMaxCoordinate, channel.curveColor, false);
+    MovablePoint* endPoint = createPoint(kMaxCoordinate, 0.0, channel.curveColor, false);
     channel.points.push_back(startPoint);
     channel.points.push_back(endPoint);
     updatePointBounds(channel);
@@ -583,7 +586,7 @@ void CurvesWidget::updatePointBounds(ChannelData& channel) {
     }
 
     channel.points.front()->setHorizontalBounds(0.0, 0.0);
-    channel.points.back()->setHorizontalBounds(kMaxCoord, kMaxCoord);
+    channel.points.back()->setHorizontalBounds(kMaxCoordinate, kMaxCoordinate);
 
     for (size_t i = 1; i + 1 < channel.points.size(); ++i) {
         const qreal minX = channel.points[i - 1]->pos().x() + 1.0;
@@ -596,27 +599,27 @@ void CurvesWidget::recomputeChannelCurve(ChannelData& channel) {
     std::vector<QPointF> brightnessPoints;
     brightnessPoints.reserve(channel.points.size());
     for (const MovablePoint* point : channel.points) {
-        const QPointF p = point->pos();
-        brightnessPoints.emplace_back(p.x(), sceneToBrightnessY(p.y()));
+        const QPointF pointPosition = point->pos();
+        brightnessPoints.emplace_back(pointPosition.x(), sceneToBrightnessY(pointPosition.y()));
     }
 
-    const CurveModel::EvaluationResult eval = CurveModel::evaluate(brightnessPoints);
-    channel.lut = eval.lut;
+    const CurveModel::EvaluationResult evaluation = CurveModel::evaluate(brightnessPoints);
+    channel.lut = evaluation.lut;
 
     QPainterPath path;
-    const auto& pts = eval.sortedPoints;
-    const auto& slopes = eval.slopes;
-    const size_t n = pts.size();
+    const auto& sortedPoints = evaluation.sortedPoints;
+    const auto& slopes = evaluation.slopes;
+    const size_t pointCount = sortedPoints.size();
 
-    if (n == 1) {
-        path.moveTo(pts[0].x(), brightnessToSceneY(pts[0].y()));
-    } else if (n >= 2) {
-        path.moveTo(pts[0].x(), brightnessToSceneY(pts[0].y()));
-        for (size_t i = 0; i + 1 < n; ++i) {
-            const double x0 = pts[i].x();
-            const double x1 = pts[i + 1].x();
-            const double y0 = pts[i].y();
-            const double y1 = pts[i + 1].y();
+    if (pointCount == 1) {
+        path.moveTo(sortedPoints[0].x(), brightnessToSceneY(sortedPoints[0].y()));
+    } else if (pointCount >= 2) {
+        path.moveTo(sortedPoints[0].x(), brightnessToSceneY(sortedPoints[0].y()));
+        for (size_t i = 0; i + 1 < pointCount; ++i) {
+            const double x0 = sortedPoints[i].x();
+            const double x1 = sortedPoints[i + 1].x();
+            const double y0 = sortedPoints[i].y();
+            const double y1 = sortedPoints[i + 1].y();
             const double h = x1 - x0;
 
             if (h <= 0.0) {
@@ -624,10 +627,12 @@ void CurvesWidget::recomputeChannelCurve(ChannelData& channel) {
                 continue;
             }
 
-            const QPointF ctrl1(x0 + h / 3.0, brightnessToSceneY(y0 + (h / 3.0) * slopes[i]));
-            const QPointF ctrl2(x1 - h / 3.0, brightnessToSceneY(y1 - (h / 3.0) * slopes[i + 1]));
-            const QPointF end(x1, brightnessToSceneY(y1));
-            path.cubicTo(ctrl1, ctrl2, end);
+            const QPointF controlPoint1(x0 + h / 3.0,
+                                        brightnessToSceneY(y0 + (h / 3.0) * slopes[i]));
+            const QPointF controlPoint2(x1 - h / 3.0,
+                                        brightnessToSceneY(y1 - (h / 3.0) * slopes[i + 1]));
+            const QPointF endPoint(x1, brightnessToSceneY(y1));
+            path.cubicTo(controlPoint1, controlPoint2, endPoint);
         }
     }
 
@@ -666,9 +671,9 @@ void CurvesWidget::updateVisualAppearance() {
 }
 
 void CurvesWidget::applyApplicationPalette() {
-    const QPalette pal = palette();
-    const QColor baseColor = pal.color(QPalette::Base);
-    const QColor textColor = pal.color(QPalette::Text);
+    const QPalette currentPalette = palette();
+    const QColor baseColor = currentPalette.color(QPalette::Base);
+    const QColor textColor = currentPalette.color(QPalette::Text);
     const bool isDark = baseColor.lightness() < 128;
 
     if (m_graphicsView) {
@@ -678,9 +683,9 @@ void CurvesWidget::applyApplicationPalette() {
     rebuildGrid();
 
     if (m_identityLineItem) {
-        QColor diagColor = textColor;
-        diagColor.setAlpha(isDark ? 90 : 80);
-        m_identityLineItem->setPen(QPen(diagColor, 1.0, Qt::DashLine));
+        QColor diagonalColor = textColor;
+        diagonalColor.setAlpha(isDark ? 90 : 80);
+        m_identityLineItem->setPen(QPen(diagonalColor, 1.0, Qt::DashLine));
     }
 
     if (m_borderItem) {

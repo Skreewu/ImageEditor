@@ -50,9 +50,9 @@ CurveModel::EvaluationResult CurveModel::evaluate(const std::vector<QPointF>& co
 
     if (n < 2) {
         if (n == 1) {
-            const uint8_t constantVal = static_cast<uint8_t>(
-                std::clamp(static_cast<int>(std::lround(result.sortedPoints[0].y())), 0, kMaxLevel));
-            result.lut.fill(constantVal);
+            const uint8_t constantValue = static_cast<uint8_t>(std::clamp(
+                static_cast<int>(std::lround(result.sortedPoints[0].y())), 0, kMaxLevel));
+            result.lut.fill(constantValue);
         }
         return result;
     }

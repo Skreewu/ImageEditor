@@ -168,7 +168,7 @@ private:
     QGraphicsView* m_graphicsView = nullptr;
     QGraphicsRectItem* m_borderItem = nullptr;
     QGraphicsLineItem* m_identityLineItem = nullptr;
-    QLabel* m_coordLabel = nullptr;
+    QLabel* m_coordinateLabel = nullptr;
 
     std::vector<QGraphicsLineItem*> m_gridLines;
     std::vector<std::unique_ptr<ChannelData>> m_channels;

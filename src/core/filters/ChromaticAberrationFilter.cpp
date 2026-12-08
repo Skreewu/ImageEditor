@@ -20,17 +20,17 @@ QImage ensureArgb32(const QImage& image) {
     return image.convertToFormat(QImage::Format_ARGB32);
 }
 
-inline int resolveCoord(int coord, int limit, EdgeMode mode) {
-    if (coord >= 0 && coord < limit) {
-        return coord;
+inline int resolveCoordinate(int coordinate, int limit, EdgeMode mode) {
+    if (coordinate >= 0 && coordinate < limit) {
+        return coordinate;
     }
 
     switch (mode) {
         case EdgeMode::Clamp:
-            return std::clamp(coord, 0, limit - 1);
+            return std::clamp(coordinate, 0, limit - 1);
         case EdgeMode::Wrap: {
-            const int mod = coord % limit;
-            return mod < 0 ? mod + limit : mod;
+            const int remainder = coordinate % limit;
+            return remainder < 0 ? remainder + limit : remainder;
         }
         case EdgeMode::Zero:
             return -1;
@@ -41,66 +41,75 @@ inline int resolveCoord(int coord, int limit, EdgeMode mode) {
 
 } // namespace
 
-QImage apply(const QImage& source, const Params& params) {
-    if (source.isNull() || params.isIdentity()) {
+QImage apply(const QImage& source, const Parameters& parameters) {
+    if (source.isNull() || parameters.isIdentity()) {
         return source;
     }
 
-    const QImage src = ensureArgb32(source);
-    const int width = src.width();
-    const int height = src.height();
+    const QImage sourceImage = ensureArgb32(source);
+    const int width = sourceImage.width();
+    const int height = sourceImage.height();
     if (width <= 0 || height <= 0) {
-        return src;
+        return sourceImage;
     }
 
-    QImage dst(src.size(), QImage::Format_ARGB32);
-    const uint8_t* srcData = src.constBits();
-    const qsizetype srcStride = src.bytesPerLine();
-    uint8_t* dstData = dst.bits();
-    const qsizetype dstStride = dst.bytesPerLine();
+    QImage outputImage(sourceImage.size(), QImage::Format_ARGB32);
+    const uint8_t* sourceData = sourceImage.constBits();
+    const qsizetype sourceStride = sourceImage.bytesPerLine();
+    uint8_t* outputData = outputImage.bits();
+    const qsizetype outputStride = outputImage.bytesPerLine();
 
     auto processStripe = [&](const std::pair<int, int>& range) {
         for (int y = range.first; y < range.second; ++y) {
-            const auto* baseRow = reinterpret_cast<const QRgb*>(srcData + y * srcStride);
-            auto* dstRow = reinterpret_cast<QRgb*>(dstData + y * dstStride);
+            const auto* baseLine = reinterpret_cast<const QRgb*>(sourceData + y * sourceStride);
+            auto* outputLine = reinterpret_cast<QRgb*>(outputData + y * outputStride);
 
-            const int rY = resolveCoord(y - params.redOffsetY, height, params.edgeMode);
-            const int gY = resolveCoord(y - params.greenOffsetY, height, params.edgeMode);
-            const int bY = resolveCoord(y - params.blueOffsetY, height, params.edgeMode);
+            const int redY = resolveCoordinate(y - parameters.redOffsetY, height,
+                                               parameters.edgeMode);
+            const int greenY = resolveCoordinate(y - parameters.greenOffsetY, height,
+                                                 parameters.edgeMode);
+            const int blueY = resolveCoordinate(y - parameters.blueOffsetY, height,
+                                                parameters.edgeMode);
 
-            const auto* rRow =
-                rY >= 0 ? reinterpret_cast<const QRgb*>(srcData + rY * srcStride) : nullptr;
-            const auto* gRow =
-                gY >= 0 ? reinterpret_cast<const QRgb*>(srcData + gY * srcStride) : nullptr;
-            const auto* bRow =
-                bY >= 0 ? reinterpret_cast<const QRgb*>(srcData + bY * srcStride) : nullptr;
+            const auto* redLine =
+                redY >= 0 ? reinterpret_cast<const QRgb*>(sourceData + redY * sourceStride)
+                          : nullptr;
+            const auto* greenLine =
+                greenY >= 0 ? reinterpret_cast<const QRgb*>(sourceData + greenY * sourceStride)
+                            : nullptr;
+            const auto* blueLine =
+                blueY >= 0 ? reinterpret_cast<const QRgb*>(sourceData + blueY * sourceStride)
+                           : nullptr;
 
             for (int x = 0; x < width; ++x) {
                 int r = 0;
-                if (rRow) {
-                    const int rX = resolveCoord(x - params.redOffsetX, width, params.edgeMode);
-                    if (rX >= 0) {
-                        r = qRed(rRow[rX]);
+                if (redLine) {
+                    const int redX = resolveCoordinate(x - parameters.redOffsetX, width,
+                                                       parameters.edgeMode);
+                    if (redX >= 0) {
+                        r = qRed(redLine[redX]);
                     }
                 }
 
                 int g = 0;
-                if (gRow) {
-                    const int gX = resolveCoord(x - params.greenOffsetX, width, params.edgeMode);
-                    if (gX >= 0) {
-                        g = qGreen(gRow[gX]);
+                if (greenLine) {
+                    const int greenX = resolveCoordinate(x - parameters.greenOffsetX, width,
+                                                         parameters.edgeMode);
+                    if (greenX >= 0) {
+                        g = qGreen(greenLine[greenX]);
                     }
                 }
 
                 int b = 0;
-                if (bRow) {
-                    const int bX = resolveCoord(x - params.blueOffsetX, width, params.edgeMode);
-                    if (bX >= 0) {
-                        b = qBlue(bRow[bX]);
+                if (blueLine) {
+                    const int blueX = resolveCoordinate(x - parameters.blueOffsetX, width,
+                                                        parameters.edgeMode);
+                    if (blueX >= 0) {
+                        b = qBlue(blueLine[blueX]);
                     }
                 }
 
-                dstRow[x] = qRgba(r, g, b, qAlpha(baseRow[x]));
+                outputLine[x] = qRgba(r, g, b, qAlpha(baseLine[x]));
             }
         }
     };
@@ -108,19 +117,19 @@ QImage apply(const QImage& source, const Params& params) {
     const int threadCount = std::max(1, QThread::idealThreadCount());
     if (height < 64 || threadCount == 1) {
         processStripe({0, height});
-        return dst;
+        return outputImage;
     }
 
     const int stripeCount = std::min(height, threadCount * 2);
     const int rowsPerStripe = (height + stripeCount - 1) / stripeCount;
     std::vector<std::pair<int, int>> stripes;
     stripes.reserve(static_cast<size_t>(stripeCount));
-    for (int start = 0; start < height; start += rowsPerStripe) {
-        stripes.emplace_back(start, std::min(height, start + rowsPerStripe));
+    for (int startRow = 0; startRow < height; startRow += rowsPerStripe) {
+        stripes.emplace_back(startRow, std::min(height, startRow + rowsPerStripe));
     }
 
     QtConcurrent::blockingMap(stripes, processStripe);
-    return dst;
+    return outputImage;
 }
 
 } // namespace ChromaticAberrationFilter
