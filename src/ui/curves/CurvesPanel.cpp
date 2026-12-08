@@ -1,0 +1,174 @@
+#include "ui/curves/CurvesPanel.h"
+
+#include "ui/curves/CurvesWidget.h"
+
+#include <QCheckBox>
+#include <QColor>
+#include <QComboBox>
+#include <QEvent>
+#include <QHBoxLayout>
+#include <QLabel>
+#include <QPalette>
+#include <QPushButton>
+#include <QVBoxLayout>
+
+CurvesPanel::CurvesPanel(QWidget* parent) : QWidget(parent) {
+    auto* rootLayout = new QVBoxLayout(this);
+    rootLayout->setContentsMargins(8, 8, 8, 8);
+    rootLayout->setSpacing(8);
+
+    auto* channelRow = new QHBoxLayout();
+    channelRow->addWidget(new QLabel(QStringLiteral("Channel:"), this));
+
+    m_channelSelector = new QComboBox(this);
+    m_channelSelector->addItem(QStringLiteral("RGB (Master)"));
+    m_channelSelector->addItem(QStringLiteral("Red"));
+    m_channelSelector->addItem(QStringLiteral("Green"));
+    m_channelSelector->addItem(QStringLiteral("Blue"));
+    channelRow->addWidget(m_channelSelector, 1);
+    rootLayout->addLayout(channelRow);
+
+    m_curvesWidget = new CurvesWidget(this);
+    m_curvesWidget->addChannel(QStringLiteral("RGB (Master)"), QColor(), QColor());
+    m_curvesWidget->addChannel(QStringLiteral("Red"), QColor(), QColor());
+    m_curvesWidget->addChannel(QStringLiteral("Green"), QColor(), QColor());
+    m_curvesWidget->addChannel(QStringLiteral("Blue"), QColor(), QColor());
+    applyChannelPalette();
+    rootLayout->addWidget(m_curvesWidget);
+
+    m_livePreviewCheckBox = new QCheckBox(QStringLiteral("Live Preview"), this);
+    m_livePreviewCheckBox->setChecked(true);
+    rootLayout->addWidget(m_livePreviewCheckBox);
+
+    auto* resetRow = new QHBoxLayout();
+    resetRow->setSpacing(6);
+
+    m_resetChannelButton = new QPushButton(QStringLiteral("Reset Channel"), this);
+    m_resetAllButton = new QPushButton(QStringLiteral("Reset All"), this);
+    resetRow->addWidget(m_resetChannelButton);
+    resetRow->addWidget(m_resetAllButton);
+    rootLayout->addLayout(resetRow);
+
+    m_applyButton = new QPushButton(QStringLiteral("Apply Curves"), this);
+    rootLayout->addWidget(m_applyButton);
+    rootLayout->addStretch(1);
+
+    connect(m_channelSelector, QOverload<int>::of(&QComboBox::currentIndexChanged), this,
+            &CurvesPanel::onChannelSelectorChanged);
+    connect(m_curvesWidget, &CurvesWidget::curvesChanged, this, &CurvesPanel::onCurvesChanged);
+    connect(m_livePreviewCheckBox, &QCheckBox::toggled, this, [this]() {
+        if (!m_suppressSignals) {
+            emit previewChanged();
+        }
+    });
+    connect(m_resetChannelButton, &QPushButton::clicked, this,
+            [this]() { m_curvesWidget->resetChannel(); });
+    connect(m_resetAllButton, &QPushButton::clicked, this,
+            [this]() { m_curvesWidget->resetAllCurves(); });
+    connect(m_applyButton, &QPushButton::clicked, this, [this]() {
+        if (m_documentLoaded && hasPendingChanges()) {
+            emit applyRequested(currentLuts());
+        }
+    });
+
+    setControlsEnabled(false);
+}
+
+CurvesWidget* CurvesPanel::curvesWidget() const {
+    return m_curvesWidget;
+}
+
+CurvesProcessor::CurvesLuts CurvesPanel::currentLuts() const {
+    return m_curvesWidget->allLuts();
+}
+
+bool CurvesPanel::isLivePreviewEnabled() const {
+    return m_livePreviewCheckBox->isChecked();
+}
+
+bool CurvesPanel::hasPendingChanges() const {
+    return !m_curvesWidget->isAllIdentity();
+}
+
+void CurvesPanel::setHistograms(const CurvesProcessor::ImageHistograms& histograms) {
+    m_curvesWidget->setHistograms(histograms);
+}
+
+void CurvesPanel::clearHistograms() {
+    m_curvesWidget->clearHistograms();
+}
+
+void CurvesPanel::resetAllCurvesSilently() {
+    m_suppressSignals = true;
+    m_curvesWidget->resetAllCurves();
+    m_suppressSignals = false;
+    updateButtonStates();
+}
+
+void CurvesPanel::setControlsEnabled(bool enabled) {
+    m_documentLoaded = enabled;
+    m_channelSelector->setEnabled(enabled);
+    m_curvesWidget->setEnabled(enabled);
+    m_livePreviewCheckBox->setEnabled(enabled);
+    updateButtonStates();
+}
+
+void CurvesPanel::changeEvent(QEvent* event) {
+    QWidget::changeEvent(event);
+    if (event->type() == QEvent::PaletteChange ||
+        event->type() == QEvent::ApplicationPaletteChange ||
+        event->type() == QEvent::StyleChange) {
+        applyChannelPalette();
+    }
+}
+
+void CurvesPanel::onCurvesChanged() {
+    updateButtonStates();
+    if (!m_suppressSignals) {
+        emit previewChanged();
+    }
+}
+
+void CurvesPanel::onChannelSelectorChanged(int index) {
+    m_curvesWidget->setActiveChannel(index);
+    updateButtonStates();
+}
+
+void CurvesPanel::applyChannelPalette() {
+    if (!m_curvesWidget) {
+        return;
+    }
+
+    const QPalette pal = palette();
+    const bool isDark = pal.color(QPalette::Base).lightness() < 128;
+
+    const QColor masterCurve = pal.color(QPalette::Text);
+    QColor masterHist = masterCurve;
+    masterHist.setAlpha(isDark ? 65 : 55);
+
+    const QColor redCurve = isDark ? QColor(239, 83, 80) : QColor(198, 40, 40);
+    QColor redHist = redCurve;
+    redHist.setAlpha(isDark ? 95 : 85);
+
+    const QColor greenCurve = isDark ? QColor(102, 187, 106) : QColor(46, 125, 50);
+    QColor greenHist = greenCurve;
+    greenHist.setAlpha(isDark ? 95 : 85);
+
+    const QColor blueCurve = isDark ? QColor(66, 165, 245) : QColor(21, 101, 192);
+    QColor blueHist = blueCurve;
+    blueHist.setAlpha(isDark ? 95 : 85);
+
+    m_curvesWidget->setChannelColors(0, masterCurve, masterHist);
+    m_curvesWidget->setChannelColors(1, redCurve, redHist);
+    m_curvesWidget->setChannelColors(2, greenCurve, greenHist);
+    m_curvesWidget->setChannelColors(3, blueCurve, blueHist);
+}
+
+void CurvesPanel::updateButtonStates() {
+    const bool activeModified = m_documentLoaded && !m_curvesWidget->isChannelIdentity();
+    const bool anyModified = m_documentLoaded && !m_curvesWidget->isAllIdentity();
+
+    m_resetChannelButton->setEnabled(activeModified);
+    m_resetAllButton->setEnabled(anyModified);
+    m_applyButton->setEnabled(anyModified);
+}
