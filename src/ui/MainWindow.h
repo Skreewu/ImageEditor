@@ -105,6 +105,12 @@ private slots:
     /// @brief Commits the current Color Curves adjustment to the document undo history.
     void onCurvesApplyRequested(const CurvesProcessor::CurvesLuts& luts);
 
+    /// @brief Schedules an asynchronous live preview when Effects panel parameters change.
+    void onEffectsPreviewChanged();
+
+    /// @brief Commits the currently selected effect to the document undo history.
+    void onEffectsApplyRequested();
+
     /// @brief Displays the finished background preview image if still up to date.
     void onPreviewFinished();
 
@@ -151,11 +157,17 @@ private:
     /// @brief Commits an edited image to the document and refreshes canvas, title, and metadata.
     void commitImageEdit(const QImage& editedImage, const QString& description);
 
-    /// @brief Invalidates any in-flight preview and resets curve controls to linear identity.
-    void invalidatePreviewAndResetCurves();
+    /// @brief Invalidates any in-flight preview and resets curve and effect controls.
+    void invalidatePreviewAndResetAdjustments();
 
-    /// @brief Starts the latest coalesced asynchronous curves preview task if pending.
-    void startPendingCurvesPreview();
+    /// @brief Evaluates the active preview source and schedules or clears live preview.
+    void schedulePreview();
+
+    /// @brief Starts the latest coalesced asynchronous preview task if pending.
+    void startPendingPreview();
+
+    /// @brief Returns whether the active preview source currently wants a live preview rendered.
+    bool isActivePreviewWanted() const;
 
     /// @brief Triggers asynchronous histogram recomputation for the active document image.
     void refreshCurvesHistograms();
@@ -191,8 +203,13 @@ private:
     ImageProcessor m_processor;
     ImageCanvas* m_canvas = nullptr;
 
+    enum class PreviewSource { None, Curves, Effects };
+
     // Async preview & histogram state
     QFutureWatcher<QImage>* m_previewWatcher = nullptr;
+    PreviewSource m_activePreviewSource = PreviewSource::None;
+    PreviewSource m_inFlightPreviewSource = PreviewSource::None;
+    PreviewSource m_cachedPreviewSource = PreviewSource::None;
     uint64_t m_previewGeneration = 0;
     uint64_t m_inFlightPreviewGeneration = 0;
     bool m_previewInFlight = false;
