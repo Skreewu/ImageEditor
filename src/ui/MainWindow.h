@@ -5,6 +5,8 @@
 
 #include <QByteArray>
 #include <QMainWindow>
+#include <QPoint>
+#include <QRect>
 
 class CurvesPanel;
 class ImageCanvas;
@@ -12,6 +14,7 @@ class ImageInfoPanel;
 class QAction;
 class QActionGroup;
 class QCloseEvent;
+class QComboBox;
 class QDockWidget;
 class QDragEnterEvent;
 class QDropEvent;
@@ -48,6 +51,45 @@ private slots:
     /// @brief Closes the currently loaded image after checking for unsaved changes.
     void closeImage();
 
+    /// @brief Reverts the last document edit using the undo history.
+    void undoEdit();
+
+    /// @brief Reapplies a previously undone document edit.
+    void redoEdit();
+
+    /// @brief Opens the Resize Image dialog and applies the selected size.
+    void resizeImage();
+
+    /// @brief Rotates the current image 90 degrees counter-clockwise.
+    void rotateImageCCW();
+
+    /// @brief Rotates the current image 90 degrees clockwise.
+    void rotateImageCW();
+
+    /// @brief Flips the current image horizontally.
+    void flipImageHorizontal();
+
+    /// @brief Flips the current image vertically.
+    void flipImageVertical();
+
+    /// @brief Applies a confirmed crop rectangle from the canvas.
+    void applyCrop(const QRect& cropRect);
+
+    /// @brief Updates canvas interaction mode when switching between Pan and Crop tools.
+    void onToolModeChanged();
+
+    /// @brief Updates the canvas crop aspect ratio preset when the combo box changes.
+    void onCropAspectPresetChanged(int index);
+
+    /// @brief Updates zoom indicators whenever the canvas zoom factor changes.
+    void onCanvasZoomChanged(double zoomFactor);
+
+    /// @brief Updates crop toolbar controls and status readout when crop selection changes.
+    void onCropSelectionChanged(const QRect& cropRect);
+
+    /// @brief Updates cursor pixel coordinates in the status bar.
+    void onCursorImagePositionChanged(const QPoint& imagePos, bool insideImage);
+
     /// @brief Displays a placeholder dialog for application settings (Step 5).
     void showSettingsDialog();
 
@@ -73,7 +115,7 @@ private:
     /// @brief Builds the top menu bar structure.
     void setupMenus();
 
-    /// @brief Creates the top main toolbar and left tools toolbar.
+    /// @brief Creates the main toolbar, contextual crop toolbar, and left tools toolbar.
     void setupToolBars();
 
     /// @brief Creates and arranges the right-side dockable panels.
@@ -84,6 +126,9 @@ private:
 
     /// @brief Loads an image from the specified path into the document and updates the UI.
     bool openImageFile(const QString& filePath);
+
+    /// @brief Commits an edited image to the document and refreshes canvas, title, and metadata.
+    void commitImageEdit(const QImage& editedImage, const QString& description);
 
     /// @brief Prompts the user to save unsaved changes before a destructive action.
     bool maybeSave();
@@ -96,6 +141,12 @@ private:
 
     /// @brief Synchronizes status bar and Image Info panel with the current document.
     void updateDocumentInfo();
+
+    /// @brief Updates the zoom percentage displays across toolbar, status bar, and info panel.
+    void updateZoomIndicators(double zoomFactor);
+
+    /// @brief Computes the numeric aspect ratio for the currently selected crop preset.
+    double resolveCropAspectRatio(int presetIndex) const;
 
     /// @brief Restores window geometry and dock layout from QSettings.
     void restoreWindowLayout();
@@ -116,10 +167,13 @@ private:
 
     // Toolbars
     QToolBar* m_mainToolBar = nullptr;
+    QToolBar* m_cropToolBar = nullptr;
     QToolBar* m_toolsToolBar = nullptr;
+    QComboBox* m_cropAspectCombo = nullptr;
 
     // Status & toolbar indicators
     QLabel* m_zoomToolBarLabel = nullptr;
+    QLabel* m_cursorStatusLabel = nullptr;
     QLabel* m_resolutionStatusLabel = nullptr;
     QLabel* m_zoomStatusLabel = nullptr;
 
@@ -137,6 +191,8 @@ private:
     QActionGroup* m_toolActionGroup = nullptr;
     QAction* m_panToolAction = nullptr;
     QAction* m_cropToolAction = nullptr;
+    QAction* m_applyCropAction = nullptr;
+    QAction* m_cancelCropAction = nullptr;
     QAction* m_resizeAction = nullptr;
     QAction* m_rotateCcwAction = nullptr;
     QAction* m_rotateCwAction = nullptr;

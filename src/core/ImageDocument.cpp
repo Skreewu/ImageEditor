@@ -7,9 +7,8 @@ bool ImageDocument::loadFromFile(const QString& filePath) {
     }
 
     m_originalImage = loaded.convertToFormat(QImage::Format_ARGB32);
-    m_image = m_originalImage;
+    m_history.reset(m_originalImage);
     m_filePath = filePath;
-    m_modified = false;
     return true;
 }
 
@@ -22,28 +21,27 @@ bool ImageDocument::save() {
 }
 
 bool ImageDocument::saveToFile(const QString& filePath) {
-    if (m_image.isNull() || filePath.isEmpty()) {
+    if (isEmpty() || filePath.isEmpty()) {
         return false;
     }
 
-    if (!m_image.save(filePath)) {
+    if (!image().save(filePath)) {
         return false;
     }
 
     m_filePath = filePath;
-    m_modified = false;
+    m_history.markSaved();
     return true;
 }
 
 void ImageDocument::clear() {
     m_originalImage = QImage();
-    m_image = QImage();
+    m_history.clear();
     m_filePath.clear();
-    m_modified = false;
 }
 
 const QImage& ImageDocument::image() const {
-    return m_image;
+    return m_history.currentImage();
 }
 
 const QImage& ImageDocument::originalImage() const {
@@ -51,20 +49,65 @@ const QImage& ImageDocument::originalImage() const {
 }
 
 void ImageDocument::setImage(const QImage& image) {
-    m_image = image;
-    m_modified = !m_image.isNull();
+    applyEdit(image, QStringLiteral("Edit"));
+}
+
+void ImageDocument::applyEdit(const QImage& image, const QString& description) {
+    if (image.isNull()) {
+        return;
+    }
+
+    const QImage normalized = image.format() == QImage::Format_ARGB32
+                                  ? image
+                                  : image.convertToFormat(QImage::Format_ARGB32);
+
+    if (m_history.isEmpty()) {
+        m_originalImage = normalized;
+        m_history.reset(normalized);
+        return;
+    }
+
+    m_history.push(normalized, description);
+}
+
+bool ImageDocument::undo() {
+    return m_history.undo();
+}
+
+bool ImageDocument::redo() {
+    return m_history.redo();
+}
+
+bool ImageDocument::canUndo() const {
+    return m_history.canUndo();
+}
+
+bool ImageDocument::canRedo() const {
+    return m_history.canRedo();
+}
+
+QString ImageDocument::undoText() const {
+    return m_history.undoText();
+}
+
+QString ImageDocument::redoText() const {
+    return m_history.redoText();
+}
+
+void ImageDocument::setHistoryLimit(int maxSteps) {
+    m_history.setMaxSteps(maxSteps);
+}
+
+int ImageDocument::historyLimit() const {
+    return m_history.maxSteps();
 }
 
 bool ImageDocument::isEmpty() const {
-    return m_image.isNull();
+    return m_history.isEmpty();
 }
 
 bool ImageDocument::isModified() const {
-    return m_modified;
-}
-
-void ImageDocument::setModified(bool modified) {
-    m_modified = modified;
+    return m_history.isModified();
 }
 
 const QString& ImageDocument::filePath() const {
