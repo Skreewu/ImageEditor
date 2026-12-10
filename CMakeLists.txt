@@ -30,6 +30,8 @@ add_library(ImageEditorCore STATIC
     src/core/filters/DitheringFilter.h
     src/core/filters/PixelSortingFilter.cpp
     src/core/filters/PixelSortingFilter.h
+    src/core/filters/VhsFilter.cpp
+    src/core/filters/VhsFilter.h
 )
 
 target_include_directories(ImageEditorCore
@@ -64,6 +66,8 @@ add_executable(ImageEditor WIN32 MACOSX_BUNDLE
     src/ui/filters/DitheringWidget.h
     src/ui/filters/PixelSortingWidget.cpp
     src/ui/filters/PixelSortingWidget.h
+    src/ui/filters/VhsWidget.cpp
+    src/ui/filters/VhsWidget.h
     src/ui/panels/EffectsPanel.cpp
     src/ui/panels/EffectsPanel.h
     src/ui/panels/ImageInfoPanel.cpp

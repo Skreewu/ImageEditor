@@ -8,6 +8,7 @@
 class ChromaticAberrationWidget;
 class DitheringWidget;
 class PixelSortingWidget;
+class VhsWidget;
 class QCheckBox;
 class QComboBox;
 class QPushButton;
@@ -65,12 +66,6 @@ signals:
     void applyRequested();
 
 private:
-    /// @brief Creates a placeholder page for filters not yet implemented.
-    QWidget* createEffectPlaceholderPage(const QString& title, const QString& description);
-
-    /// @brief Returns whether the currently selected effect has a wired implementation.
-    bool isCurrentEffectImplemented() const;
-
     /// @brief Returns whether the active effect parameters differ from their default values.
     bool canResetCurrentEffect() const;
 
@@ -85,6 +80,7 @@ private:
     ChromaticAberrationWidget* m_chromaticWidget = nullptr;
     PixelSortingWidget* m_pixelSortingWidget = nullptr;
     DitheringWidget* m_ditheringWidget = nullptr;
+    VhsWidget* m_vhsWidget = nullptr;
     QCheckBox* m_livePreviewCheckBox = nullptr;
     QPushButton* m_applyButton = nullptr;
     QPushButton* m_resetButton = nullptr;
