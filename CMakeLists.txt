@@ -26,6 +26,8 @@ add_library(ImageEditorCore STATIC
     src/core/curves/CurvesProcessor.h
     src/core/filters/ChromaticAberrationFilter.cpp
     src/core/filters/ChromaticAberrationFilter.h
+    src/core/filters/DitheringFilter.cpp
+    src/core/filters/DitheringFilter.h
     src/core/filters/PixelSortingFilter.cpp
     src/core/filters/PixelSortingFilter.h
 )
@@ -58,6 +60,8 @@ add_executable(ImageEditor WIN32 MACOSX_BUNDLE
     src/ui/dialogs/ResizeDialog.h
     src/ui/filters/ChromaticAberrationWidget.cpp
     src/ui/filters/ChromaticAberrationWidget.h
+    src/ui/filters/DitheringWidget.cpp
+    src/ui/filters/DitheringWidget.h
     src/ui/filters/PixelSortingWidget.cpp
     src/ui/filters/PixelSortingWidget.h
     src/ui/panels/EffectsPanel.cpp

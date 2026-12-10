@@ -6,6 +6,7 @@
 #include <QWidget>
 
 class ChromaticAberrationWidget;
+class DitheringWidget;
 class PixelSortingWidget;
 class QCheckBox;
 class QComboBox;
@@ -83,6 +84,7 @@ private:
     QStackedWidget* m_pagesStack = nullptr;
     ChromaticAberrationWidget* m_chromaticWidget = nullptr;
     PixelSortingWidget* m_pixelSortingWidget = nullptr;
+    DitheringWidget* m_ditheringWidget = nullptr;
     QCheckBox* m_livePreviewCheckBox = nullptr;
     QPushButton* m_applyButton = nullptr;
     QPushButton* m_resetButton = nullptr;
