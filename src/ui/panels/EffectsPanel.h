@@ -6,6 +6,7 @@
 #include <QWidget>
 
 class ChromaticAberrationWidget;
+class PixelSortingWidget;
 class QCheckBox;
 class QComboBox;
 class QPushButton;
@@ -69,6 +70,9 @@ private:
     /// @brief Returns whether the currently selected effect has a wired implementation.
     bool isCurrentEffectImplemented() const;
 
+    /// @brief Returns whether the active effect parameters differ from their default values.
+    bool canResetCurrentEffect() const;
+
     /// @brief Updates Live Preview, Reset, and Apply control states.
     void updateButtonStates();
 
@@ -78,6 +82,7 @@ private:
     QComboBox* m_effectSelector = nullptr;
     QStackedWidget* m_pagesStack = nullptr;
     ChromaticAberrationWidget* m_chromaticWidget = nullptr;
+    PixelSortingWidget* m_pixelSortingWidget = nullptr;
     QCheckBox* m_livePreviewCheckBox = nullptr;
     QPushButton* m_applyButton = nullptr;
     QPushButton* m_resetButton = nullptr;
