@@ -52,7 +52,7 @@ protected:
     /// @brief Loads the first dropped local image file.
     void dropEvent(QDropEvent* event) override;
 
-    /// @brief Retranslates all menus, toolbars, docks, and labels on language change.
+    /// @brief Retranslates UI on language change and re-tints tool icons on palette change.
     void changeEvent(QEvent* event) override;
 
 private slots:
@@ -173,6 +173,9 @@ private:
 
     /// @brief Installs or removes application and Qt translators for the selected language.
     void applyLanguage(AppSettings::Language language);
+
+    /// @brief Applies palette-tinted SVG icons to the left tools toolbar actions.
+    void updateToolIcons();
 
     /// @brief Loads an image from the specified path into the document and updates the UI.
     bool openImageFile(const QString& filePath);

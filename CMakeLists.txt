@@ -92,6 +92,20 @@ qt_add_translations(ImageEditor
     RESOURCE_PREFIX "/i18n"
 )
 
+qt_add_resources(ImageEditor "icons"
+    PREFIX "/icons"
+    BASE "resources/icons"
+    FILES
+        resources/icons/crop.svg
+        resources/icons/flip-horizontal.svg
+        resources/icons/flip-vertical.svg
+        resources/icons/pan.svg
+        resources/icons/resize.svg
+        resources/icons/rotate-ccw.svg
+        resources/icons/rotate-cw.svg
+        resources/icons/select.svg
+)
+
 if(MSVC)
     target_compile_options(ImageEditorCore PRIVATE /W4 /permissive- /Zc:__cplusplus)
     target_compile_options(ImageEditor PRIVATE /W4 /permissive- /Zc:__cplusplus)

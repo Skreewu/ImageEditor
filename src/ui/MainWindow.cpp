@@ -20,6 +20,7 @@
 #include <QEvent>
 #include <QFileDialog>
 #include <QFileInfo>
+#include <QIcon>
 #include <QKeySequence>
 #include <QLabel>
 #include <QLibraryInfo>
@@ -27,8 +28,12 @@
 #include <QMenuBar>
 #include <QMessageBox>
 #include <QMimeData>
+#include <QPainter>
+#include <QPalette>
+#include <QPixmap>
 #include <QSettings>
 #include <QSignalBlocker>
+#include <QSize>
 #include <QStatusBar>
 #include <QTabWidget>
 #include <QToolBar>
@@ -50,6 +55,43 @@ enum CropAspectPreset {
     Preset9x16 = 6
 };
 
+QIcon loadTintedIcon(const QString& resourcePath, const QPalette& palette) {
+    constexpr int kLogicalSize = 24;
+    constexpr qreal kPixelRatio = 2.0;
+    const QSize physicalSize(static_cast<int>(kLogicalSize * kPixelRatio),
+                             static_cast<int>(kLogicalSize * kPixelRatio));
+
+    const QIcon sourceIcon(resourcePath);
+    const QPixmap basePixmap = sourceIcon.pixmap(physicalSize);
+    if (basePixmap.isNull()) {
+        return sourceIcon;
+    }
+
+    auto tintPixmap = [&](const QColor& color) -> QPixmap {
+        QPixmap tinted(basePixmap.size());
+        tinted.fill(Qt::transparent);
+        QPainter painter(&tinted);
+        painter.drawPixmap(0, 0, basePixmap);
+        painter.setCompositionMode(QPainter::CompositionMode_SourceIn);
+        painter.fillRect(tinted.rect(), color);
+        painter.end();
+        tinted.setDevicePixelRatio(kPixelRatio);
+        return tinted;
+    };
+
+    const QColor normalColor = palette.color(QPalette::Active, QPalette::ButtonText);
+    const QColor disabledColor = palette.color(QPalette::Disabled, QPalette::ButtonText);
+
+    QIcon result;
+    result.addPixmap(tintPixmap(normalColor), QIcon::Normal, QIcon::Off);
+    result.addPixmap(tintPixmap(normalColor), QIcon::Normal, QIcon::On);
+    result.addPixmap(tintPixmap(normalColor), QIcon::Active, QIcon::Off);
+    result.addPixmap(tintPixmap(normalColor), QIcon::Active, QIcon::On);
+    result.addPixmap(tintPixmap(disabledColor), QIcon::Disabled, QIcon::Off);
+    result.addPixmap(tintPixmap(disabledColor), QIcon::Disabled, QIcon::On);
+    return result;
+}
+
 } // namespace
 
 MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
@@ -70,6 +112,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     setupDockPanels();
     setupMenus();
     setupStatusBar();
+    updateToolIcons();
     retranslateUi();
 
     m_defaultWindowState = saveState();
@@ -143,6 +186,10 @@ void MainWindow::dropEvent(QDropEvent* event) {
 void MainWindow::changeEvent(QEvent* event) {
     if (event->type() == QEvent::LanguageChange) {
         retranslateUi();
+    } else if (event->type() == QEvent::PaletteChange ||
+               event->type() == QEvent::ApplicationPaletteChange ||
+               event->type() == QEvent::StyleChange) {
+        updateToolIcons();
     }
     QMainWindow::changeEvent(event);
 }
@@ -390,6 +437,8 @@ void MainWindow::setupToolBars() {
     m_toolsToolBar = new QToolBar(this);
     m_toolsToolBar->setObjectName(QStringLiteral("ToolsToolBar"));
     m_toolsToolBar->setMovable(true);
+    m_toolsToolBar->setToolButtonStyle(Qt::ToolButtonIconOnly);
+    m_toolsToolBar->setIconSize(QSize(20, 20));
     addToolBar(Qt::LeftToolBarArea, m_toolsToolBar);
 
     m_toolsToolBar->addAction(m_panToolAction);
@@ -713,6 +762,60 @@ void MainWindow::applyLanguage(AppSettings::Language language) {
         }
 
         m_translatorsInstalled = true;
+    }
+}
+
+void MainWindow::updateToolIcons() {
+    if (!m_panToolAction) {
+        return;
+    }
+
+    const QPalette currentPalette = palette();
+    m_panToolAction->setIcon(loadTintedIcon(QStringLiteral(":/icons/pan.svg"), currentPalette));
+    m_selectToolAction->setIcon(
+        loadTintedIcon(QStringLiteral(":/icons/select.svg"), currentPalette));
+    m_cropToolAction->setIcon(loadTintedIcon(QStringLiteral(":/icons/crop.svg"), currentPalette));
+    m_rotateCcwAction->setIcon(
+        loadTintedIcon(QStringLiteral(":/icons/rotate-ccw.svg"), currentPalette));
+    m_rotateCwAction->setIcon(
+        loadTintedIcon(QStringLiteral(":/icons/rotate-cw.svg"), currentPalette));
+    m_flipHorizontalAction->setIcon(
+        loadTintedIcon(QStringLiteral(":/icons/flip-horizontal.svg"), currentPalette));
+    m_flipVerticalAction->setIcon(
+        loadTintedIcon(QStringLiteral(":/icons/flip-vertical.svg"), currentPalette));
+    m_resizeAction->setIcon(loadTintedIcon(QStringLiteral(":/icons/resize.svg"), currentPalette));
+
+    if (m_toolsToolBar) {
+        const QColor textColor = currentPalette.color(QPalette::Active, QPalette::ButtonText);
+        const QColor accentColor = currentPalette.color(QPalette::Active, QPalette::Highlight);
+
+        auto rgba = [](const QColor& color, int alpha) {
+            return QStringLiteral("rgba(%1, %2, %3, %4)")
+                .arg(color.red())
+                .arg(color.green())
+                .arg(color.blue())
+                .arg(alpha);
+        };
+
+        m_toolsToolBar->setStyleSheet(
+            QStringLiteral("QToolButton {"
+                           "  border: 1px solid transparent;"
+                           "  border-radius: 5px;"
+                           "  padding: 4px;"
+                           "}"
+                           "QToolButton:hover {"
+                           "  background-color: %1;"
+                           "}"
+                           "QToolButton:checked {"
+                           "  background-color: %2;"
+                           "  border: 1px solid %3;"
+                           "}"
+                           "QToolButton:checked:disabled {"
+                           "  background-color: %4;"
+                           "  border: 1px solid %5;"
+                           "}")
+                .arg(rgba(textColor, 26), rgba(accentColor, 64), rgba(accentColor, 180),
+                     rgba(textColor, 22), rgba(textColor, 65)));
     }
 }
 
