@@ -4,6 +4,9 @@
 
 #include <QWidget>
 
+class QEvent;
+class QGroupBox;
+class QLabel;
 class QPushButton;
 class QSlider;
 class QSpinBox;
@@ -40,7 +43,14 @@ signals:
     /// @brief Emitted whenever any VHS parameter or seed changes.
     void parametersChanged();
 
+protected:
+    /// @brief Retranslates labels, group title, and buttons when the application language changes.
+    void changeEvent(QEvent* event) override;
+
 private:
+    /// @brief Updates all translatable labels, suffixes, and button texts.
+    void retranslateUi();
+
     /// @brief Picks a new random seed and notifies listeners.
     void randomizeSeed();
 
@@ -48,6 +58,12 @@ private:
     void notifyChanged();
 
     bool m_suppressSignals = false;
+    QGroupBox* m_groupBox = nullptr;
+    QLabel* m_lineShiftLabel = nullptr;
+    QLabel* m_noiseLabel = nullptr;
+    QLabel* m_scanlineLabel = nullptr;
+    QLabel* m_colorBleedLabel = nullptr;
+    QLabel* m_seedLabel = nullptr;
     QSlider* m_lineShiftSlider = nullptr;
     QSpinBox* m_lineShiftSpinBox = nullptr;
     QSlider* m_noiseSlider = nullptr;

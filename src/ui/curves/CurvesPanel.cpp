@@ -18,13 +18,14 @@ CurvesPanel::CurvesPanel(QWidget* parent) : QWidget(parent) {
     rootLayout->setSpacing(8);
 
     auto* channelRow = new QHBoxLayout();
-    channelRow->addWidget(new QLabel(QStringLiteral("Channel:"), this));
+    m_channelLabel = new QLabel(this);
+    channelRow->addWidget(m_channelLabel);
 
     m_channelSelector = new QComboBox(this);
-    m_channelSelector->addItem(QStringLiteral("RGB (Master)"));
-    m_channelSelector->addItem(QStringLiteral("Red"));
-    m_channelSelector->addItem(QStringLiteral("Green"));
-    m_channelSelector->addItem(QStringLiteral("Blue"));
+    m_channelSelector->addItem(QString());
+    m_channelSelector->addItem(QString());
+    m_channelSelector->addItem(QString());
+    m_channelSelector->addItem(QString());
     channelRow->addWidget(m_channelSelector, 1);
     rootLayout->addLayout(channelRow);
 
@@ -36,22 +37,24 @@ CurvesPanel::CurvesPanel(QWidget* parent) : QWidget(parent) {
     applyChannelPalette();
     rootLayout->addWidget(m_curvesWidget);
 
-    m_livePreviewCheckBox = new QCheckBox(QStringLiteral("Live Preview"), this);
+    m_livePreviewCheckBox = new QCheckBox(this);
     m_livePreviewCheckBox->setChecked(true);
     rootLayout->addWidget(m_livePreviewCheckBox);
 
     auto* resetRow = new QHBoxLayout();
     resetRow->setSpacing(6);
 
-    m_resetChannelButton = new QPushButton(QStringLiteral("Reset Channel"), this);
-    m_resetAllButton = new QPushButton(QStringLiteral("Reset All"), this);
+    m_resetChannelButton = new QPushButton(this);
+    m_resetAllButton = new QPushButton(this);
     resetRow->addWidget(m_resetChannelButton);
     resetRow->addWidget(m_resetAllButton);
     rootLayout->addLayout(resetRow);
 
-    m_applyButton = new QPushButton(QStringLiteral("Apply Curves"), this);
+    m_applyButton = new QPushButton(this);
     rootLayout->addWidget(m_applyButton);
     rootLayout->addStretch(1);
+
+    retranslateUi();
 
     connect(m_channelSelector, QOverload<int>::of(&QComboBox::currentIndexChanged), this,
             &CurvesPanel::onChannelSelectorChanged);
@@ -123,7 +126,21 @@ void CurvesPanel::changeEvent(QEvent* event) {
         event->type() == QEvent::ApplicationPaletteChange ||
         event->type() == QEvent::StyleChange) {
         applyChannelPalette();
+    } else if (event->type() == QEvent::LanguageChange) {
+        retranslateUi();
     }
+}
+
+void CurvesPanel::retranslateUi() {
+    m_channelLabel->setText(tr("Channel:"));
+    m_channelSelector->setItemText(0, tr("RGB (Master)"));
+    m_channelSelector->setItemText(1, tr("Red"));
+    m_channelSelector->setItemText(2, tr("Green"));
+    m_channelSelector->setItemText(3, tr("Blue"));
+    m_livePreviewCheckBox->setText(tr("Live Preview"));
+    m_resetChannelButton->setText(tr("Reset Channel"));
+    m_resetAllButton->setText(tr("Reset All"));
+    m_applyButton->setText(tr("Apply Curves"));
 }
 
 void CurvesPanel::onCurvesChanged() {

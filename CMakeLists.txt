@@ -9,7 +9,7 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 set(CMAKE_AUTOMOC ON)
 
-find_package(Qt6 REQUIRED COMPONENTS Core Gui Widgets Concurrent)
+find_package(Qt6 REQUIRED COMPONENTS Core Gui Widgets Concurrent LinguistTools)
 
 add_library(ImageEditorCore STATIC
     src/core/AppSettings.cpp
@@ -84,6 +84,12 @@ target_link_libraries(ImageEditor
     PRIVATE
         ImageEditorCore
         Qt6::Widgets
+)
+
+qt_add_translations(ImageEditor
+    TS_FILES
+        translations/ImageEditor_ru.ts
+    RESOURCE_PREFIX "/i18n"
 )
 
 if(MSVC)

@@ -5,7 +5,9 @@
 #include <QWidget>
 
 class QComboBox;
+class QEvent;
 class QGroupBox;
+class QLabel;
 class QSlider;
 class QSpinBox;
 
@@ -35,16 +37,24 @@ signals:
     /// @brief Emitted whenever any channel offset or edge mode changes.
     void parametersChanged();
 
+protected:
+    /// @brief Retranslates labels and group titles when the application language changes.
+    void changeEvent(QEvent* event) override;
+
 private:
     struct ChannelControls {
+        QGroupBox* groupBox = nullptr;
         QSlider* xSlider = nullptr;
         QSpinBox* xSpinBox = nullptr;
         QSlider* ySlider = nullptr;
         QSpinBox* ySpinBox = nullptr;
     };
 
+    /// @brief Updates all translatable labels, combo items, and suffixes for the active language.
+    void retranslateUi();
+
     /// @brief Builds a compact group box with synchronized X and Y offset sliders/spinboxes.
-    QGroupBox* createChannelGroup(const QString& title, ChannelControls& controls);
+    QGroupBox* createChannelGroup(ChannelControls& controls);
 
     /// @brief Notifies listeners unless signal emission is currently suppressed.
     void notifyChanged();
@@ -53,5 +63,6 @@ private:
     ChannelControls m_redChannel;
     ChannelControls m_greenChannel;
     ChannelControls m_blueChannel;
+    QLabel* m_edgeModeLabel = nullptr;
     QComboBox* m_edgeModeComboBox = nullptr;
 };

@@ -13,6 +13,7 @@
 #include <QMainWindow>
 #include <QPoint>
 #include <QRect>
+#include <QTranslator>
 
 #include <cstdint>
 
@@ -26,7 +27,9 @@ class QComboBox;
 class QDockWidget;
 class QDragEnterEvent;
 class QDropEvent;
+class QEvent;
 class QLabel;
+class QMenu;
 class QToolBar;
 
 class MainWindow : public QMainWindow {
@@ -48,6 +51,9 @@ protected:
 
     /// @brief Loads the first dropped local image file.
     void dropEvent(QDropEvent* event) override;
+
+    /// @brief Retranslates all menus, toolbars, docks, and labels on language change.
+    void changeEvent(QEvent* event) override;
 
 private slots:
     /// @brief Prompts the user to select and open an image file.
@@ -162,6 +168,12 @@ private:
     /// @brief Configures permanent status bar indicators.
     void setupStatusBar();
 
+    /// @brief Updates all translatable UI texts for the currently installed language.
+    void retranslateUi();
+
+    /// @brief Installs or removes application and Qt translators for the selected language.
+    void applyLanguage(AppSettings::Language language);
+
     /// @brief Loads an image from the specified path into the document and updates the UI.
     bool openImageFile(const QString& filePath);
 
@@ -205,6 +217,9 @@ private:
     /// @brief Updates the zoom percentage displays across toolbar, status bar, and info panel.
     void updateZoomIndicators(double zoomFactor);
 
+    /// @brief Updates the selection toolbar info label for the active language and selection.
+    void updateSelectionInfoLabel();
+
     /// @brief Computes the numeric aspect ratio for the currently selected crop preset.
     double resolveCropAspectRatio(int presetIndex) const;
 
@@ -218,6 +233,9 @@ private:
     void saveWindowLayout() const;
 
     AppSettings m_settings;
+    QTranslator m_appTranslator;
+    QTranslator m_qtTranslator;
+    bool m_translatorsInstalled = false;
     ImageDocument m_document;
     ImageProcessor m_processor;
     ImageCanvas* m_canvas = nullptr;
@@ -250,13 +268,23 @@ private:
     CurvesPanel* m_curvesPanel = nullptr;
     ImageInfoPanel* m_infoPanel = nullptr;
 
+    // Menus
+    QMenu* m_fileMenu = nullptr;
+    QMenu* m_editMenu = nullptr;
+    QMenu* m_viewMenu = nullptr;
+    QMenu* m_panelsMenu = nullptr;
+    QMenu* m_filtersMenu = nullptr;
+    QMenu* m_helpMenu = nullptr;
+
     // Toolbars
     QToolBar* m_mainToolBar = nullptr;
     QToolBar* m_cropToolBar = nullptr;
     QToolBar* m_selectionToolBar = nullptr;
     QToolBar* m_compareToolBar = nullptr;
     QToolBar* m_toolsToolBar = nullptr;
+    QLabel* m_cropAspectLabel = nullptr;
     QComboBox* m_cropAspectComboBox = nullptr;
+    QLabel* m_compareModeLabel = nullptr;
     QComboBox* m_compareModeComboBox = nullptr;
     QLabel* m_selectionInfoLabel = nullptr;
 

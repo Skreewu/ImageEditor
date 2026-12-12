@@ -153,6 +153,9 @@ protected:
     /// @brief Clears cursor coordinate readout when leaving the widget.
     void leaveEvent(QEvent* event) override;
 
+    /// @brief Repaints translated canvas badges and placeholders on language change.
+    void changeEvent(QEvent* event) override;
+
 private:
     enum class RectDragMode {
         None,

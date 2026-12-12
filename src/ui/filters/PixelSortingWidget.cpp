@@ -1,9 +1,11 @@
 #include "ui/filters/PixelSortingWidget.h"
 
 #include <QComboBox>
+#include <QEvent>
 #include <QFormLayout>
 #include <QGroupBox>
 #include <QHBoxLayout>
+#include <QLabel>
 #include <QSignalBlocker>
 #include <QSlider>
 #include <QSpinBox>
@@ -17,22 +19,24 @@ PixelSortingWidget::PixelSortingWidget(QWidget* parent) : QWidget(parent) {
     const PixelSortingFilter::Parameters defaults;
 
     // Brightness threshold range group.
-    auto* thresholdGroup = new QGroupBox(QStringLiteral("Brightness Thresholds"), this);
-    auto* thresholdForm = new QFormLayout(thresholdGroup);
+    m_thresholdGroup = new QGroupBox(this);
+    auto* thresholdForm = new QFormLayout(m_thresholdGroup);
     thresholdForm->setContentsMargins(8, 6, 8, 6);
     thresholdForm->setSpacing(6);
 
-    auto addThresholdRow = [&](const QString& label, int initialValue, QSlider*& slider,
+    auto addThresholdRow = [&](QLabel*& label, int initialValue, QSlider*& slider,
                                QSpinBox*& spinBox, auto onChangeSlot) {
         auto* row = new QHBoxLayout();
         row->setContentsMargins(0, 0, 0, 0);
         row->setSpacing(6);
 
-        slider = new QSlider(Qt::Horizontal, thresholdGroup);
+        label = new QLabel(m_thresholdGroup);
+
+        slider = new QSlider(Qt::Horizontal, m_thresholdGroup);
         slider->setRange(kMinThreshold, kMaxThreshold);
         slider->setValue(initialValue);
 
-        spinBox = new QSpinBox(thresholdGroup);
+        spinBox = new QSpinBox(m_thresholdGroup);
         spinBox->setRange(kMinThreshold, kMaxThreshold);
         spinBox->setValue(initialValue);
         spinBox->setMinimumWidth(58);
@@ -45,39 +49,42 @@ PixelSortingWidget::PixelSortingWidget(QWidget* parent) : QWidget(parent) {
         thresholdForm->addRow(label, row);
     };
 
-    addThresholdRow(QStringLiteral("Low:"), defaults.lowThreshold, m_lowThresholdSlider,
+    addThresholdRow(m_lowThresholdLabel, defaults.lowThreshold, m_lowThresholdSlider,
                     m_lowThresholdSpinBox, [this](int value) { onLowThresholdChanged(value); });
-    addThresholdRow(QStringLiteral("High:"), defaults.highThreshold, m_highThresholdSlider,
+    addThresholdRow(m_highThresholdLabel, defaults.highThreshold, m_highThresholdSlider,
                     m_highThresholdSpinBox, [this](int value) { onHighThresholdChanged(value); });
 
-    rootLayout->addWidget(thresholdGroup);
+    rootLayout->addWidget(m_thresholdGroup);
 
     // Sorting options group.
-    auto* optionsGroup = new QGroupBox(QStringLiteral("Sorting Options"), this);
-    auto* optionsForm = new QFormLayout(optionsGroup);
+    m_optionsGroup = new QGroupBox(this);
+    auto* optionsForm = new QFormLayout(m_optionsGroup);
     optionsForm->setContentsMargins(8, 6, 8, 6);
     optionsForm->setSpacing(6);
 
-    m_directionComboBox = new QComboBox(optionsGroup);
-    m_directionComboBox->addItem(QStringLiteral("Horizontal"),
+    m_directionLabel = new QLabel(m_optionsGroup);
+    m_directionComboBox = new QComboBox(m_optionsGroup);
+    m_directionComboBox->addItem(QString(),
                                  static_cast<int>(PixelSortingFilter::Direction::Horizontal));
-    m_directionComboBox->addItem(QStringLiteral("Vertical"),
+    m_directionComboBox->addItem(QString(),
                                  static_cast<int>(PixelSortingFilter::Direction::Vertical));
 
-    m_sortOrderComboBox = new QComboBox(optionsGroup);
-    m_sortOrderComboBox->addItem(QStringLiteral("Ascending"),
+    m_sortOrderLabel = new QLabel(m_optionsGroup);
+    m_sortOrderComboBox = new QComboBox(m_optionsGroup);
+    m_sortOrderComboBox->addItem(QString(),
                                  static_cast<int>(PixelSortingFilter::SortOrder::Ascending));
-    m_sortOrderComboBox->addItem(QStringLiteral("Descending"),
+    m_sortOrderComboBox->addItem(QString(),
                                  static_cast<int>(PixelSortingFilter::SortOrder::Descending));
 
-    m_sortMetricComboBox = new QComboBox(optionsGroup);
-    m_sortMetricComboBox->addItem(QStringLiteral("Brightness"),
+    m_sortMetricLabel = new QLabel(m_optionsGroup);
+    m_sortMetricComboBox = new QComboBox(m_optionsGroup);
+    m_sortMetricComboBox->addItem(QString(),
                                   static_cast<int>(PixelSortingFilter::SortMetric::Brightness));
-    m_sortMetricComboBox->addItem(QStringLiteral("Red Channel"),
+    m_sortMetricComboBox->addItem(QString(),
                                   static_cast<int>(PixelSortingFilter::SortMetric::Red));
-    m_sortMetricComboBox->addItem(QStringLiteral("Green Channel"),
+    m_sortMetricComboBox->addItem(QString(),
                                   static_cast<int>(PixelSortingFilter::SortMetric::Green));
-    m_sortMetricComboBox->addItem(QStringLiteral("Blue Channel"),
+    m_sortMetricComboBox->addItem(QString(),
                                   static_cast<int>(PixelSortingFilter::SortMetric::Blue));
 
     connect(m_directionComboBox, QOverload<int>::of(&QComboBox::currentIndexChanged), this,
@@ -87,12 +94,14 @@ PixelSortingWidget::PixelSortingWidget(QWidget* parent) : QWidget(parent) {
     connect(m_sortMetricComboBox, QOverload<int>::of(&QComboBox::currentIndexChanged), this,
             [this]() { notifyChanged(); });
 
-    optionsForm->addRow(QStringLiteral("Direction:"), m_directionComboBox);
-    optionsForm->addRow(QStringLiteral("Order:"), m_sortOrderComboBox);
-    optionsForm->addRow(QStringLiteral("Sort By:"), m_sortMetricComboBox);
+    optionsForm->addRow(m_directionLabel, m_directionComboBox);
+    optionsForm->addRow(m_sortOrderLabel, m_sortOrderComboBox);
+    optionsForm->addRow(m_sortMetricLabel, m_sortMetricComboBox);
 
-    rootLayout->addWidget(optionsGroup);
+    rootLayout->addWidget(m_optionsGroup);
     rootLayout->addStretch(1);
+
+    retranslateUi();
 }
 
 PixelSortingFilter::Parameters PixelSortingWidget::parameters() const {
@@ -130,6 +139,34 @@ void PixelSortingWidget::resetSilently() {
     m_sortMetricComboBox->setCurrentIndex(0);
 
     m_suppressSignals = false;
+}
+
+void PixelSortingWidget::changeEvent(QEvent* event) {
+    if (event->type() == QEvent::LanguageChange) {
+        retranslateUi();
+    }
+    QWidget::changeEvent(event);
+}
+
+void PixelSortingWidget::retranslateUi() {
+    m_thresholdGroup->setTitle(tr("Brightness Thresholds"));
+    m_lowThresholdLabel->setText(tr("Low:"));
+    m_highThresholdLabel->setText(tr("High:"));
+
+    m_optionsGroup->setTitle(tr("Sorting Options"));
+    m_directionLabel->setText(tr("Direction:"));
+    m_directionComboBox->setItemText(0, tr("Horizontal"));
+    m_directionComboBox->setItemText(1, tr("Vertical"));
+
+    m_sortOrderLabel->setText(tr("Order:"));
+    m_sortOrderComboBox->setItemText(0, tr("Ascending"));
+    m_sortOrderComboBox->setItemText(1, tr("Descending"));
+
+    m_sortMetricLabel->setText(tr("Sort By:"));
+    m_sortMetricComboBox->setItemText(0, tr("Brightness"));
+    m_sortMetricComboBox->setItemText(1, tr("Red Channel"));
+    m_sortMetricComboBox->setItemText(2, tr("Green Channel"));
+    m_sortMetricComboBox->setItemText(3, tr("Blue Channel"));
 }
 
 void PixelSortingWidget::onLowThresholdChanged(int value) {

@@ -14,7 +14,7 @@
 
 ResizeDialog::ResizeDialog(const QSize& currentSize, QWidget* parent)
     : QDialog(parent), m_originalSize(currentSize) {
-    setWindowTitle(QStringLiteral("Resize Image"));
+    setWindowTitle(tr("Resize Image"));
     setModal(true);
     setMinimumWidth(340);
 
@@ -25,8 +25,8 @@ ResizeDialog::ResizeDialog(const QSize& currentSize, QWidget* parent)
     auto* rootLayout = new QVBoxLayout(this);
     rootLayout->setSpacing(10);
 
-    auto* currentLabel = new QLabel(
-        QStringLiteral("Current size: %1 x %2 px").arg(safeWidth).arg(safeHeight), this);
+    auto* currentLabel =
+        new QLabel(tr("Current size: %1 x %2 px").arg(safeWidth).arg(safeHeight), this);
     rootLayout->addWidget(currentLabel);
 
     auto* formLayout = new QFormLayout();
@@ -34,27 +34,27 @@ ResizeDialog::ResizeDialog(const QSize& currentSize, QWidget* parent)
 
     m_widthSpinBox = new QSpinBox(this);
     m_widthSpinBox->setRange(kMinDimension, kMaxDimension);
-    m_widthSpinBox->setSuffix(QStringLiteral(" px"));
+    m_widthSpinBox->setSuffix(tr(" px"));
     m_widthSpinBox->setValue(safeWidth);
 
     m_heightSpinBox = new QSpinBox(this);
     m_heightSpinBox->setRange(kMinDimension, kMaxDimension);
-    m_heightSpinBox->setSuffix(QStringLiteral(" px"));
+    m_heightSpinBox->setSuffix(tr(" px"));
     m_heightSpinBox->setValue(safeHeight);
 
-    m_keepAspectCheckBox = new QCheckBox(QStringLiteral("Keep aspect ratio"), this);
+    m_keepAspectCheckBox = new QCheckBox(tr("Keep aspect ratio"), this);
     m_keepAspectCheckBox->setChecked(true);
 
     m_interpolationComboBox = new QComboBox(this);
-    m_interpolationComboBox->addItem(QStringLiteral("Smooth (Bilinear / Bicubic)"),
+    m_interpolationComboBox->addItem(tr("Smooth (Bilinear / Bicubic)"),
                                      static_cast<int>(Qt::SmoothTransformation));
-    m_interpolationComboBox->addItem(QStringLiteral("Nearest Neighbor (Pixel Art)"),
+    m_interpolationComboBox->addItem(tr("Nearest Neighbor (Pixel Art)"),
                                      static_cast<int>(Qt::FastTransformation));
 
-    formLayout->addRow(QStringLiteral("Width:"), m_widthSpinBox);
-    formLayout->addRow(QStringLiteral("Height:"), m_heightSpinBox);
+    formLayout->addRow(tr("Width:"), m_widthSpinBox);
+    formLayout->addRow(tr("Height:"), m_heightSpinBox);
     formLayout->addRow(QString(), m_keepAspectCheckBox);
-    formLayout->addRow(QStringLiteral("Interpolation:"), m_interpolationComboBox);
+    formLayout->addRow(tr("Interpolation:"), m_interpolationComboBox);
     rootLayout->addLayout(formLayout);
 
     m_scaleSummaryLabel = new QLabel(this);
@@ -123,7 +123,6 @@ void ResizeDialog::updateScaleSummary() {
                                     static_cast<double>(m_originalSize.height())
                               : 100.0;
 
-    m_scaleSummaryLabel->setText(QStringLiteral("Scale: %1% x %2%")
-                                     .arg(scaleX, 0, 'f', 1)
-                                     .arg(scaleY, 0, 'f', 1));
+    m_scaleSummaryLabel->setText(
+        tr("Scale: %1% x %2%").arg(scaleX, 0, 'f', 1).arg(scaleY, 0, 'f', 1));
 }

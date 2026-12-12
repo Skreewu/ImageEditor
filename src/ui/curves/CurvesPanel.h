@@ -8,6 +8,7 @@ class CurvesWidget;
 class QCheckBox;
 class QComboBox;
 class QEvent;
+class QLabel;
 class QPushButton;
 
 class CurvesPanel : public QWidget {
@@ -63,6 +64,9 @@ private slots:
     void onChannelSelectorChanged(int index);
 
 private:
+    /// @brief Updates all translatable labels, combo items, and buttons for the active language.
+    void retranslateUi();
+
     /// @brief Applies application palette-aware colors to Master and RGB curve channels.
     void applyChannelPalette();
 
@@ -72,6 +76,7 @@ private:
     bool m_documentLoaded = false;
     bool m_suppressSignals = false;
 
+    QLabel* m_channelLabel = nullptr;
     QComboBox* m_channelSelector = nullptr;
     CurvesWidget* m_curvesWidget = nullptr;
     QCheckBox* m_livePreviewCheckBox = nullptr;

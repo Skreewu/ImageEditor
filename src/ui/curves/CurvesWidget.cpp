@@ -93,7 +93,7 @@ CurvesWidget::CurvesWidget(QWidget* parent) : QWidget(parent) {
     m_borderItem = m_scene->addRect(0.0, 0.0, kMaxCoordinate, kMaxCoordinate);
     m_borderItem->setZValue(-0.5);
 
-    m_coordinateLabel = new QLabel(QStringLiteral("In: -, Out: -"), this);
+    m_coordinateLabel = new QLabel(tr("In: -, Out: -"), this);
     m_coordinateLabel->setAlignment(Qt::AlignCenter);
 
     auto* layout = new QVBoxLayout(this);
@@ -394,6 +394,8 @@ void CurvesWidget::changeEvent(QEvent* event) {
         event->type() == QEvent::ApplicationPaletteChange ||
         event->type() == QEvent::StyleChange) {
         applyApplicationPalette();
+    } else if (event->type() == QEvent::LanguageChange) {
+        m_coordinateLabel->setText(tr("In: -, Out: -"));
     }
 }
 
@@ -410,10 +412,9 @@ bool CurvesWidget::eventFilter(QObject* watched, QEvent* event) {
             const int inputLevel = static_cast<int>(std::lround(scenePosition.x()));
             const int outputLevel =
                 static_cast<int>(std::lround(sceneToBrightnessY(scenePosition.y())));
-            m_coordinateLabel->setText(
-                QStringLiteral("In: %1, Out: %2").arg(inputLevel).arg(outputLevel));
+            m_coordinateLabel->setText(tr("In: %1, Out: %2").arg(inputLevel).arg(outputLevel));
         } else {
-            m_coordinateLabel->setText(QStringLiteral("In: -, Out: -"));
+            m_coordinateLabel->setText(tr("In: -, Out: -"));
         }
         return false;
     }

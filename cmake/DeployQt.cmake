@@ -7,7 +7,6 @@ function(deploy_qt_runtime target_name)
         if(WINDEPLOYQT_EXECUTABLE)
             add_custom_command(TARGET ${target_name} POST_BUILD
                 COMMAND "${WINDEPLOYQT_EXECUTABLE}"
-                    --no-translations
                     --no-system-d3d-compiler
                     --no-opengl-sw
                     "$<TARGET_FILE:${target_name}>"

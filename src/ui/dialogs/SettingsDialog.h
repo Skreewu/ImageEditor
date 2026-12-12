@@ -30,6 +30,7 @@ private:
     QSlider* m_exportQualitySlider = nullptr;
     QSpinBox* m_exportQualitySpinBox = nullptr;
     QComboBox* m_curvesGridStepComboBox = nullptr;
+    QComboBox* m_languageComboBox = nullptr;
     QCheckBox* m_fitImageOnOpenCheckBox = nullptr;
     QCheckBox* m_livePreviewByDefaultCheckBox = nullptr;
     QCheckBox* m_rememberWindowLayoutCheckBox = nullptr;
