@@ -141,6 +141,10 @@ bool EffectsPanel::isLivePreviewEnabled() const {
     return m_livePreviewCheckBox->isChecked();
 }
 
+void EffectsPanel::setLivePreviewEnabled(bool enabled) {
+    m_livePreviewCheckBox->setChecked(enabled);
+}
+
 bool EffectsPanel::hasPendingChanges() const {
     switch (currentEffect()) {
         case EffectType::ChromaticAberration:

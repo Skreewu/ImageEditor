@@ -26,6 +26,9 @@ public:
     /// @brief Returns whether real-time preview is enabled.
     bool isLivePreviewEnabled() const;
 
+    /// @brief Updates the Live Preview checkbox state.
+    void setLivePreviewEnabled(bool enabled);
+
     /// @brief Returns whether any curve currently differs from linear identity.
     bool hasPendingChanges() const;
 

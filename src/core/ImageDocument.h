@@ -14,10 +14,12 @@ public:
     bool loadFromFile(const QString& filePath);
 
     /// @brief Saves the current image to its associated file path.
-    bool save();
+    /// @param quality Optional lossy compression quality (1..100) for JPEG/WebP; -1 uses default.
+    bool save(int quality = -1);
 
     /// @brief Saves the current image to the specified file path.
-    bool saveToFile(const QString& filePath);
+    /// @param quality Optional lossy compression quality (1..100) for JPEG/WebP; -1 uses default.
+    bool saveToFile(const QString& filePath, int quality = -1);
 
     /// @brief Clears the document and resets all stored state and history.
     void clear();
