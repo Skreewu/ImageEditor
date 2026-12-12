@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/ImageProcessor.h"
+#include "core/RegionMask.h"
 
 #include <QString>
 #include <QWidget>
@@ -45,6 +46,9 @@ public:
 
     /// @brief Builds a filter operation capturing the currently selected effect parameters.
     ImageProcessor::FilterOperation createCurrentOperation() const;
+
+    /// @brief Returns the region masking strategy best suited for the selected effect.
+    RegionMask::ApplicationMode currentRegionMode() const;
 
     /// @brief Resets the currently selected effect parameters and notifies listeners.
     void resetCurrentEffect();
