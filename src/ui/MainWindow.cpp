@@ -73,6 +73,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     }
     m_cropToolBar->setVisible(false);
     m_selectionToolBar->setVisible(false);
+    m_compareToolBar->setVisible(false);
 
     applySettings(true);
     updateUiState();
@@ -304,8 +305,16 @@ void MainWindow::createActions() {
     m_compareAction = new QAction(QStringLiteral("&Compare with Original"), this);
     m_compareAction->setIconText(QStringLiteral("Compare"));
     m_compareAction->setCheckable(true);
-    m_compareAction->setStatusTip(QStringLiteral("Temporarily view the unmodified original image "
-                                                 "(Step 6)"));
+    m_compareAction->setShortcut(QKeySequence(Qt::Key_Backslash));
+    m_compareAction->setStatusTip(
+        QStringLiteral("Compare current image with the unmodified original (\\ to toggle)"));
+    connect(m_compareAction, &QAction::toggled, this, &MainWindow::onCompareToggled);
+
+    m_centerCompareSplitAction = new QAction(QStringLiteral("Center Split (50%)"), this);
+    m_centerCompareSplitAction->setStatusTip(
+        QStringLiteral("Reset the split comparison divider to the center"));
+    connect(m_centerCompareSplitAction, &QAction::triggered, this,
+            [this]() { m_canvas->setCompareSplitPosition(0.5); });
 
     m_resetLayoutAction = new QAction(QStringLiteral("&Reset Layout"), this);
     m_resetLayoutAction->setStatusTip(QStringLiteral("Restore default toolbar and dock positions"));
@@ -401,6 +410,26 @@ void MainWindow::setupToolBars() {
     m_selectionToolBar->addAction(m_invertSelectionAction);
     m_selectionToolBar->addAction(m_clearSelectionAction);
     m_selectionToolBar->setVisible(false);
+
+    // Contextual Compare toolbar (shown while comparing with the original image).
+    m_compareToolBar = addToolBar(QStringLiteral("Compare Options"));
+    m_compareToolBar->setObjectName(QStringLiteral("CompareToolBar"));
+    m_compareToolBar->setMovable(true);
+
+    m_compareToolBar->addWidget(new QLabel(QStringLiteral(" Compare: "), m_compareToolBar));
+
+    m_compareModeComboBox = new QComboBox(m_compareToolBar);
+    m_compareModeComboBox->addItem(QStringLiteral("Split View"),
+                                   static_cast<int>(ImageCanvas::CompareMode::SplitView));
+    m_compareModeComboBox->addItem(QStringLiteral("Original Only"),
+                                   static_cast<int>(ImageCanvas::CompareMode::OriginalOnly));
+    connect(m_compareModeComboBox, QOverload<int>::of(&QComboBox::currentIndexChanged), this,
+            &MainWindow::onCompareModeChanged);
+    m_compareToolBar->addWidget(m_compareModeComboBox);
+
+    m_compareToolBar->addSeparator();
+    m_compareToolBar->addAction(m_centerCompareSplitAction);
+    m_compareToolBar->setVisible(false);
 
     // Left Tools toolbar.
     m_toolsToolBar = new QToolBar(QStringLiteral("Tools"), this);
@@ -569,9 +598,12 @@ bool MainWindow::openImageFile(const QString& filePath) {
 
     invalidatePreviewAndResetAdjustments();
 
+    m_compareAction->setChecked(false);
     m_panToolAction->setChecked(true);
     m_canvas->clearFilterSelection();
     m_canvas->setToolMode(ImageCanvas::ToolMode::Pan);
+    m_canvas->setCompareImage(m_document.originalImage());
+    m_canvas->setCompareSplitPosition(0.5);
     m_canvas->setImage(m_document.image());
     if (m_settings.fitImageOnOpen) {
         m_canvas->fitToWindow();
@@ -649,9 +681,11 @@ void MainWindow::closeImage() {
 
     invalidatePreviewAndResetAdjustments();
 
+    m_compareAction->setChecked(false);
     m_panToolAction->setChecked(true);
     m_canvas->setToolMode(ImageCanvas::ToolMode::Pan);
     m_document.clear();
+    m_canvas->setCompareImage(QImage());
     m_canvas->resetZoom();
     m_canvas->setImage(QImage());
 
@@ -779,6 +813,9 @@ void MainWindow::onToolModeChanged() {
     const bool selectActive = hasImage && m_selectToolAction->isChecked();
 
     if (cropActive) {
+        if (m_compareAction->isChecked()) {
+            m_compareAction->setChecked(false);
+        }
         m_canvas->setToolMode(ImageCanvas::ToolMode::Crop);
         m_canvas->setCropAspectRatio(resolveCropAspectRatio(m_cropAspectComboBox->currentIndex()));
         statusBar()->showMessage(
@@ -858,6 +895,37 @@ void MainWindow::onCursorImagePositionChanged(const QPoint& imagePos, bool insid
     } else {
         m_cursorStatusLabel->setText(QStringLiteral("Pos: -"));
     }
+}
+
+void MainWindow::onCompareToggled(bool enabled) {
+    const bool active = enabled && !m_document.isEmpty();
+    if (active && m_cropToolAction->isChecked()) {
+        m_panToolAction->setChecked(true);
+        m_canvas->setToolMode(ImageCanvas::ToolMode::Pan);
+    }
+
+    m_canvas->setCompareEnabled(active);
+    updateUiState();
+
+    if (active) {
+        if (m_canvas->compareMode() == ImageCanvas::CompareMode::SplitView &&
+            m_canvas->canUseSplitCompare()) {
+            statusBar()->showMessage(
+                QStringLiteral("Compare mode: drag the divider to compare Original and Result "
+                               "(\\ to toggle)"),
+                5000);
+        } else {
+            statusBar()->showMessage(
+                QStringLiteral("Showing unmodified original image (\\ to return to result)"), 5000);
+        }
+    }
+}
+
+void MainWindow::onCompareModeChanged(int index) {
+    const auto mode =
+        static_cast<ImageCanvas::CompareMode>(m_compareModeComboBox->itemData(index).toInt());
+    m_canvas->setCompareMode(mode);
+    updateUiState();
 }
 
 void MainWindow::onCurvesPreviewChanged() {
@@ -1202,8 +1270,14 @@ void MainWindow::updateUiState() {
     m_invertSelectionAction->setEnabled(hasFilterSelection);
     m_clearSelectionAction->setEnabled(hasFilterSelection);
 
-    // Compare remains disabled until Step 6.
-    m_compareAction->setEnabled(false);
+    // Before/after comparison (Step 6).
+    m_compareAction->setEnabled(hasImage);
+    const bool compareActive = hasImage && !cropActive && m_compareAction->isChecked();
+    m_compareToolBar->setVisible(compareActive);
+    const bool splitAvailable = compareActive && m_canvas->canUseSplitCompare();
+    m_compareModeComboBox->setEnabled(splitAvailable);
+    m_centerCompareSplitAction->setEnabled(
+        splitAvailable && m_canvas->compareMode() == ImageCanvas::CompareMode::SplitView);
 }
 
 void MainWindow::updateWindowTitle() {
