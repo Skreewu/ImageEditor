@@ -104,6 +104,12 @@ private slots:
     /// @brief Updates cursor pixel coordinates in the status bar.
     void onCursorImagePositionChanged(const QPoint& imagePos, bool insideImage);
 
+    /// @brief Enables or disables Original vs Result comparison on the canvas.
+    void onCompareToggled(bool enabled);
+
+    /// @brief Switches comparison display mode (Split View vs Original Only).
+    void onCompareModeChanged(int index);
+
     /// @brief Schedules an asynchronous live preview when Color Curves parameters change.
     void onCurvesPreviewChanged();
 
@@ -248,8 +254,10 @@ private:
     QToolBar* m_mainToolBar = nullptr;
     QToolBar* m_cropToolBar = nullptr;
     QToolBar* m_selectionToolBar = nullptr;
+    QToolBar* m_compareToolBar = nullptr;
     QToolBar* m_toolsToolBar = nullptr;
     QComboBox* m_cropAspectComboBox = nullptr;
+    QComboBox* m_compareModeComboBox = nullptr;
     QLabel* m_selectionInfoLabel = nullptr;
 
     // Status & toolbar indicators
@@ -289,6 +297,7 @@ private:
     QAction* m_actualSizeAction = nullptr;
     QAction* m_fitToWindowAction = nullptr;
     QAction* m_compareAction = nullptr;
+    QAction* m_centerCompareSplitAction = nullptr;
     QAction* m_resetLayoutAction = nullptr;
 
     // Filter navigation actions

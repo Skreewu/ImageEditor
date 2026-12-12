@@ -3,6 +3,7 @@
 #include <QColor>
 #include <QCursor>
 #include <QEvent>
+#include <QFontMetrics>
 #include <QKeyEvent>
 #include <QMouseEvent>
 #include <QPaintEvent>
@@ -46,6 +47,7 @@ void ImageCanvas::setImage(const QImage& image) {
 
     if (m_image.isNull()) {
         m_panOffset = QPointF();
+        m_isDraggingCompareDivider = false;
         unsetCursor();
     }
 
@@ -196,6 +198,60 @@ void ImageCanvas::clearFilterSelection() {
     }
 }
 
+void ImageCanvas::setCompareImage(const QImage& originalImage) {
+    m_compareImage = originalImage;
+    if (m_compareEnabled) {
+        update();
+    }
+}
+
+void ImageCanvas::setCompareEnabled(bool enabled) {
+    if (m_compareEnabled == enabled) {
+        return;
+    }
+
+    m_compareEnabled = enabled;
+    m_isDraggingCompareDivider = false;
+    updateHoverCursor(mapFromGlobal(QCursor::pos()));
+    update();
+}
+
+bool ImageCanvas::isCompareEnabled() const {
+    return m_compareEnabled;
+}
+
+void ImageCanvas::setCompareMode(CompareMode mode) {
+    if (m_compareMode == mode) {
+        return;
+    }
+
+    m_compareMode = mode;
+    m_isDraggingCompareDivider = false;
+    updateHoverCursor(mapFromGlobal(QCursor::pos()));
+    update();
+}
+
+ImageCanvas::CompareMode ImageCanvas::compareMode() const {
+    return m_compareMode;
+}
+
+void ImageCanvas::setCompareSplitPosition(double ratio) {
+    const double clamped = std::clamp(ratio, 0.0, 1.0);
+    if (std::abs(clamped - m_compareSplitPosition) <= 1e-6) {
+        return;
+    }
+
+    m_compareSplitPosition = clamped;
+    if (m_compareEnabled) {
+        update();
+    }
+}
+
+bool ImageCanvas::canUseSplitCompare() const {
+    return !m_image.isNull() && !m_compareImage.isNull() &&
+           m_compareImage.size() == m_image.size();
+}
+
 void ImageCanvas::paintEvent(QPaintEvent* event) {
     Q_UNUSED(event)
 
@@ -209,15 +265,62 @@ void ImageCanvas::paintEvent(QPaintEvent* event) {
     }
 
     const QRectF imageWidgetRect = imageRectInWidget();
+    const bool useSmoothTransform = m_zoomFactor < kNearestNeighborZoomThreshold;
+    const bool compareActive =
+        m_compareEnabled && !m_compareImage.isNull() && m_toolMode != ToolMode::Crop;
+    const bool splitActive =
+        compareActive && m_compareMode == CompareMode::SplitView && canUseSplitCompare();
+
+    if (compareActive && !splitActive) {
+        const QRectF compareWidgetRect =
+            m_compareImage.size() == m_image.size() ? imageWidgetRect
+                                                    : fittedRectInWidget(m_compareImage.size());
+
+        painter.save();
+        painter.setClipRect(compareWidgetRect);
+        painter.fillRect(compareWidgetRect, m_checkerBrush);
+        painter.restore();
+
+        painter.setRenderHint(QPainter::SmoothPixmapTransform, useSmoothTransform);
+        painter.drawImage(compareWidgetRect, m_compareImage);
+
+        painter.setPen(QPen(QColor(80, 80, 80), 1.0));
+        painter.setBrush(Qt::NoBrush);
+        painter.drawRect(compareWidgetRect);
+
+        paintCompareOverlay(painter, compareWidgetRect, false);
+        return;
+    }
 
     painter.save();
     painter.setClipRect(imageWidgetRect);
     painter.fillRect(imageWidgetRect, m_checkerBrush);
     painter.restore();
 
-    const bool useSmoothTransform = m_zoomFactor < kNearestNeighborZoomThreshold;
     painter.setRenderHint(QPainter::SmoothPixmapTransform, useSmoothTransform);
-    painter.drawImage(imageWidgetRect, m_image);
+    if (splitActive) {
+        const double splitX = imageWidgetRect.left() +
+                              m_compareSplitPosition * imageWidgetRect.width();
+
+        const QRectF leftClip(imageWidgetRect.left(), imageWidgetRect.top(),
+                              std::max(0.0, splitX - imageWidgetRect.left()),
+                              imageWidgetRect.height());
+        const QRectF rightClip(splitX, imageWidgetRect.top(),
+                               std::max(0.0, imageWidgetRect.right() - splitX),
+                               imageWidgetRect.height());
+
+        painter.save();
+        painter.setClipRect(leftClip);
+        painter.drawImage(imageWidgetRect, m_compareImage);
+        painter.restore();
+
+        painter.save();
+        painter.setClipRect(rightClip);
+        painter.drawImage(imageWidgetRect, m_image);
+        painter.restore();
+    } else {
+        painter.drawImage(imageWidgetRect, m_image);
+    }
 
     painter.setPen(QPen(QColor(80, 80, 80), 1.0));
     painter.setBrush(Qt::NoBrush);
@@ -227,6 +330,10 @@ void ImageCanvas::paintEvent(QPaintEvent* event) {
         paintCropOverlay(painter, imageWidgetRect);
     } else if (m_toolMode != ToolMode::Crop && hasFilterSelection()) {
         paintFilterSelectionOverlay(painter, imageWidgetRect);
+    }
+
+    if (splitActive) {
+        paintCompareOverlay(painter, imageWidgetRect, true);
     }
 }
 
@@ -256,6 +363,13 @@ void ImageCanvas::mousePressEvent(QMouseEvent* event) {
 
     setFocus();
     const QPointF widgetPos = event->position();
+
+    if (event->button() == Qt::LeftButton && !m_spacePressed && isOverCompareDivider(widgetPos)) {
+        m_isDraggingCompareDivider = true;
+        setCursor(Qt::SplitHCursor);
+        event->accept();
+        return;
+    }
 
     const bool startPan = event->button() == Qt::MiddleButton ||
                           (event->button() == Qt::LeftButton &&
@@ -299,6 +413,17 @@ void ImageCanvas::mouseMoveEvent(QMouseEvent* event) {
     const bool insideImage = m_image.rect().contains(pixelPos);
     emit cursorImagePositionChanged(pixelPos, insideImage);
 
+    if (m_isDraggingCompareDivider) {
+        const QRectF imageWidgetRect = imageRectInWidget();
+        if (imageWidgetRect.width() > 1.0) {
+            const double ratio =
+                (widgetPos.x() - imageWidgetRect.left()) / imageWidgetRect.width();
+            setCompareSplitPosition(ratio);
+        }
+        event->accept();
+        return;
+    }
+
     if (m_isPanning) {
         const QPointF delta = widgetPos - m_lastMousePos;
         m_panOffset += delta;
@@ -330,6 +455,13 @@ void ImageCanvas::mouseMoveEvent(QMouseEvent* event) {
 }
 
 void ImageCanvas::mouseReleaseEvent(QMouseEvent* event) {
+    if (m_isDraggingCompareDivider && event->button() == Qt::LeftButton) {
+        m_isDraggingCompareDivider = false;
+        updateHoverCursor(event->position());
+        event->accept();
+        return;
+    }
+
     if (m_isPanning &&
         (event->button() == Qt::LeftButton || event->button() == Qt::MiddleButton)) {
         m_isPanning = false;
@@ -561,6 +693,108 @@ void ImageCanvas::paintFilterSelectionOverlay(QPainter& painter,
     painter.restore();
 }
 
+void ImageCanvas::paintCompareOverlay(QPainter& painter, const QRectF& imageWidgetRect,
+                                      bool splitActive) const {
+    painter.save();
+    painter.setRenderHint(QPainter::Antialiasing, true);
+
+    if (!splitActive) {
+        const QString badgeText =
+            m_compareImage.size() == m_image.size()
+                ? QStringLiteral("Original")
+                : QStringLiteral("Original (%1 x %2)")
+                      .arg(m_compareImage.width())
+                      .arg(m_compareImage.height());
+        paintBadge(painter, QPointF(12.0, 12.0), badgeText);
+        painter.restore();
+        return;
+    }
+
+    const double splitX =
+        imageWidgetRect.left() + m_compareSplitPosition * imageWidgetRect.width();
+
+    // High-contrast vertical split line.
+    painter.setPen(QPen(QColor(0, 0, 0, 180), 3.0));
+    painter.drawLine(QPointF(splitX, imageWidgetRect.top()),
+                     QPointF(splitX, imageWidgetRect.bottom()));
+    painter.setPen(QPen(Qt::white, 1.5));
+    painter.drawLine(QPointF(splitX, imageWidgetRect.top()),
+                     QPointF(splitX, imageWidgetRect.bottom()));
+
+    // Centered circular drag handle.
+    const double centerY = imageWidgetRect.center().y();
+    constexpr double kHandleRadius = 11.0;
+    painter.setPen(QPen(QColor(0, 0, 0, 200), 1.5));
+    painter.setBrush(QColor(255, 255, 255, 235));
+    painter.drawEllipse(QPointF(splitX, centerY), kHandleRadius, kHandleRadius);
+
+    // Subtle left/right arrows inside the handle.
+    painter.setPen(QPen(QColor(40, 40, 40), 1.5));
+    painter.drawLine(QPointF(splitX - 6.0, centerY), QPointF(splitX - 3.0, centerY - 3.0));
+    painter.drawLine(QPointF(splitX - 6.0, centerY), QPointF(splitX - 3.0, centerY + 3.0));
+    painter.drawLine(QPointF(splitX + 6.0, centerY), QPointF(splitX + 3.0, centerY - 3.0));
+    painter.drawLine(QPointF(splitX + 6.0, centerY), QPointF(splitX + 3.0, centerY + 3.0));
+
+    // Corner badges anchored to the viewport so they remain readable at any zoom level.
+    paintBadge(painter, QPointF(12.0, 12.0), QStringLiteral("Original"));
+
+    const QFontMetrics metrics(painter.font());
+    const QString resultLabel = QStringLiteral("Result");
+    const double resultBadgeWidth = static_cast<double>(metrics.horizontalAdvance(resultLabel)) + 16.0;
+    paintBadge(painter, QPointF(static_cast<double>(width()) - resultBadgeWidth - 12.0, 12.0),
+               resultLabel);
+
+    painter.restore();
+}
+
+void ImageCanvas::paintBadge(QPainter& painter, const QPointF& topLeft, const QString& text) {
+    const QFontMetrics metrics(painter.font());
+    constexpr double kPadX = 8.0;
+    constexpr double kPadY = 4.0;
+    const QRectF badgeRect(topLeft.x(), topLeft.y(),
+                           static_cast<double>(metrics.horizontalAdvance(text)) + kPadX * 2.0,
+                           static_cast<double>(metrics.height()) + kPadY * 2.0);
+
+    painter.setPen(QPen(QColor(255, 255, 255, 80), 1.0));
+    painter.setBrush(QColor(20, 20, 20, 185));
+    painter.drawRoundedRect(badgeRect, 4.0, 4.0);
+
+    painter.setPen(Qt::white);
+    painter.drawText(badgeRect, Qt::AlignCenter, text);
+}
+
+bool ImageCanvas::isOverCompareDivider(const QPointF& widgetPos) const {
+    if (!m_compareEnabled || m_toolMode == ToolMode::Crop ||
+        m_compareMode != CompareMode::SplitView || !canUseSplitCompare()) {
+        return false;
+    }
+
+    const QRectF imageWidgetRect = imageRectInWidget();
+    const double splitX =
+        imageWidgetRect.left() + m_compareSplitPosition * imageWidgetRect.width();
+    return std::abs(widgetPos.x() - splitX) <= 10.0 &&
+           widgetPos.y() >= imageWidgetRect.top() - 12.0 &&
+           widgetPos.y() <= imageWidgetRect.bottom() + 12.0;
+}
+
+QRectF ImageCanvas::fittedRectInWidget(const QSize& imageSize) const {
+    if (!imageSize.isValid() || imageSize.isEmpty()) {
+        return QRectF();
+    }
+
+    const double availableWidth =
+        std::max(1.0, static_cast<double>(width()) - kFitPaddingPixels * 2.0);
+    const double availableHeight =
+        std::max(1.0, static_cast<double>(height()) - kFitPaddingPixels * 2.0);
+    const double scale =
+        std::min(availableWidth / static_cast<double>(imageSize.width()),
+                 availableHeight / static_cast<double>(imageSize.height()));
+    const QSizeF scaledSize = QSizeF(imageSize) * scale;
+    const QPointF topLeft((static_cast<double>(width()) - scaledSize.width()) * 0.5,
+                          (static_cast<double>(height()) - scaledSize.height()) * 0.5);
+    return QRectF(topLeft, scaledSize);
+}
+
 void ImageCanvas::paintResizeHandles(QPainter& painter, const QRectF& targetWidgetRect,
                                      const QColor& borderColor) const {
     const double midX = targetWidgetRect.center().x();
@@ -634,6 +868,11 @@ ImageCanvas::RectDragMode ImageCanvas::hitTestRectHandle(const QRect& targetRect
 void ImageCanvas::updateHoverCursor(const QPointF& widgetPos) {
     if (m_image.isNull()) {
         unsetCursor();
+        return;
+    }
+
+    if (!m_spacePressed && isOverCompareDivider(widgetPos)) {
+        setCursor(Qt::SplitHCursor);
         return;
     }
 

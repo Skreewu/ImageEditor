@@ -19,6 +19,7 @@ class ImageCanvas : public QWidget {
 
 public:
     enum class ToolMode { Pan, Select, Crop };
+    enum class CompareMode { SplitView = 0, OriginalOnly = 1 };
 
     static constexpr double kMinZoom = 0.05;
     static constexpr double kMaxZoom = 16.0;
@@ -86,6 +87,27 @@ public:
 
     /// @brief Clears the active filter region selection and resets inversion.
     void clearFilterSelection();
+
+    /// @brief Sets the unmodified original image used for before/after comparison.
+    void setCompareImage(const QImage& originalImage);
+
+    /// @brief Enables or disables comparison overlay rendering.
+    void setCompareEnabled(bool enabled);
+
+    /// @brief Returns whether comparison mode is currently enabled.
+    bool isCompareEnabled() const;
+
+    /// @brief Switches between Split View and Original Only comparison modes.
+    void setCompareMode(CompareMode mode);
+
+    /// @brief Returns the active comparison mode.
+    CompareMode compareMode() const;
+
+    /// @brief Sets the horizontal split divider position in [0.0, 1.0].
+    void setCompareSplitPosition(double ratio);
+
+    /// @brief Returns whether split comparison is active for the current image sizes.
+    bool canUseSplitCompare() const;
 
 signals:
     /// @brief Emitted whenever the canvas zoom factor changes.
@@ -167,6 +189,19 @@ private:
     /// @brief Paints the filter region selection dashed outline and optional resize handles.
     void paintFilterSelectionOverlay(QPainter& painter, const QRectF& imageWidgetRect) const;
 
+    /// @brief Paints the split-view divider, handle, and corner comparison badges.
+    void paintCompareOverlay(QPainter& painter, const QRectF& imageWidgetRect,
+                             bool splitActive) const;
+
+    /// @brief Paints a compact semi-transparent corner badge label.
+    static void paintBadge(QPainter& painter, const QPointF& topLeft, const QString& text);
+
+    /// @brief Returns whether widgetPos lies on the interactive split comparison divider.
+    bool isOverCompareDivider(const QPointF& widgetPos) const;
+
+    /// @brief Computes an aspect-preserving fitted rectangle inside the widget for an image size.
+    QRectF fittedRectInWidget(const QSize& imageSize) const;
+
     /// @brief Paints the 8 square resize handles around a widget-space rectangle.
     void paintResizeHandles(QPainter& painter, const QRectF& targetWidgetRect,
                             const QColor& borderColor) const;
@@ -222,4 +257,11 @@ private:
     // Persistent filter region selection state
     QRect m_filterSelectionRect;
     bool m_filterSelectionInverted = false;
+
+    // Before/after comparison state
+    QImage m_compareImage;
+    bool m_compareEnabled = false;
+    CompareMode m_compareMode = CompareMode::SplitView;
+    double m_compareSplitPosition = 0.5;
+    bool m_isDraggingCompareDivider = false;
 };
