@@ -186,6 +186,18 @@ ImageProcessor::FilterOperation EffectsPanel::createCurrentOperation() const {
     return {};
 }
 
+RegionMask::ApplicationMode EffectsPanel::currentRegionMode() const {
+    switch (currentEffect()) {
+        case EffectType::ChromaticAberration:
+        case EffectType::Vhs:
+            return RegionMask::ApplicationMode::FullImageMask;
+        case EffectType::PixelSorting:
+        case EffectType::GrayscaleDithering:
+            return RegionMask::ApplicationMode::CropAndPaste;
+    }
+    return RegionMask::ApplicationMode::CropAndPaste;
+}
+
 void EffectsPanel::resetCurrentEffect() {
     switch (currentEffect()) {
         case EffectType::ChromaticAberration:

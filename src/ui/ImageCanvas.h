@@ -18,7 +18,7 @@ class ImageCanvas : public QWidget {
     Q_OBJECT
 
 public:
-    enum class ToolMode { Pan, Crop };
+    enum class ToolMode { Pan, Select, Crop };
 
     static constexpr double kMinZoom = 0.05;
     static constexpr double kMaxZoom = 16.0;
@@ -48,7 +48,7 @@ public:
     /// @brief Scales and centers the image to fit within the canvas viewport.
     void fitToWindow();
 
-    /// @brief Switches the active canvas interaction mode (Pan or Crop).
+    /// @brief Switches the active canvas interaction mode (Pan, Select, or Crop).
     void setToolMode(ToolMode mode);
 
     /// @brief Returns the current active canvas interaction mode.
@@ -72,6 +72,21 @@ public:
     /// @brief Clears any active crop selection.
     void cancelCrop();
 
+    /// @brief Returns whether a filter region selection is currently active.
+    bool hasFilterSelection() const;
+
+    /// @brief Returns the active filter region rectangle in image pixel coordinates.
+    QRect filterSelectionRect() const;
+
+    /// @brief Sets whether the active filter region selection is inverted.
+    void setFilterSelectionInverted(bool inverted);
+
+    /// @brief Returns whether the active filter region selection is inverted.
+    bool isFilterSelectionInverted() const;
+
+    /// @brief Clears the active filter region selection and resets inversion.
+    void clearFilterSelection();
+
 signals:
     /// @brief Emitted whenever the canvas zoom factor changes.
     void zoomChanged(double zoomFactor);
@@ -82,29 +97,32 @@ signals:
     /// @brief Emitted when the user confirms cropping to the specified image rectangle.
     void cropRequested(const QRect& cropRect);
 
+    /// @brief Emitted whenever the filter region selection changes, is inverted, or is cleared.
+    void filterSelectionChanged(const QRect& selectionRect, bool inverted);
+
     /// @brief Emitted as the cursor moves over the canvas to report image pixel coordinates.
     void cursorImagePositionChanged(const QPoint& imagePos, bool insideImage);
 
 protected:
-    /// @brief Renders the background, checkerboard, image, and optional crop overlay.
+    /// @brief Renders the background, checkerboard, image, and optional selection/crop overlays.
     void paintEvent(QPaintEvent* event) override;
 
     /// @brief Handles mouse wheel zooming toward the cursor position.
     void wheelEvent(QWheelEvent* event) override;
 
-    /// @brief Initiates panning or crop selection/handle dragging.
+    /// @brief Initiates panning, filter region selection, or crop dragging.
     void mousePressEvent(QMouseEvent* event) override;
 
-    /// @brief Updates pan offset, crop geometry, cursor shape, and pixel readout.
+    /// @brief Updates pan offset, selection/crop geometry, cursor shape, and pixel readout.
     void mouseMoveEvent(QMouseEvent* event) override;
 
-    /// @brief Finalizes panning or crop handle dragging.
+    /// @brief Finalizes panning or interactive rectangle dragging.
     void mouseReleaseEvent(QMouseEvent* event) override;
 
-    /// @brief Confirms an active crop when double-clicking inside the selection.
+    /// @brief Confirms an active crop when double-clicking inside the crop selection.
     void mouseDoubleClickEvent(QMouseEvent* event) override;
 
-    /// @brief Handles Space for temporary pan, Enter to confirm crop, and Escape to cancel.
+    /// @brief Handles Space for temporary pan, Enter to confirm crop, and Escape to clear.
     void keyPressEvent(QKeyEvent* event) override;
 
     /// @brief Releases temporary Space-pan mode.
@@ -114,7 +132,7 @@ protected:
     void leaveEvent(QEvent* event) override;
 
 private:
-    enum class CropDragMode {
+    enum class RectDragMode {
         None,
         Creating,
         Moving,
@@ -146,23 +164,40 @@ private:
     /// @brief Paints the darkened crop mask, rule-of-thirds grid, border, and resize handles.
     void paintCropOverlay(QPainter& painter, const QRectF& imageWidgetRect) const;
 
-    /// @brief Determines which crop handle or region lies under widgetPos.
-    CropDragMode hitTestCropHandle(const QPointF& widgetPos) const;
+    /// @brief Paints the filter region selection dashed outline and optional resize handles.
+    void paintFilterSelectionOverlay(QPainter& painter, const QRectF& imageWidgetRect) const;
 
-    /// @brief Computes the cursor shape matching a crop handle or current tool mode.
+    /// @brief Paints the 8 square resize handles around a widget-space rectangle.
+    void paintResizeHandles(QPainter& painter, const QRectF& targetWidgetRect,
+                            const QColor& borderColor) const;
+
+    /// @brief Determines which handle or interior region of targetRect lies under widgetPos.
+    RectDragMode hitTestRectHandle(const QRect& targetRect, const QPointF& widgetPos) const;
+
+    /// @brief Updates the cursor shape matching an active handle or current tool mode.
     void updateHoverCursor(const QPointF& widgetPos);
 
-    /// @brief Computes a clamped crop rectangle from an anchor corner and dragged point.
-    QRect computeCornerCropRect(const QPointF& anchor, const QPointF& current) const;
+    /// @brief Computes a clamped rectangle from an anchor corner, dragged point, and aspect ratio.
+    QRect computeCornerRect(const QPointF& anchor, const QPointF& current,
+                            double aspectRatio) const;
 
-    /// @brief Updates m_cropRect during an active crop drag operation.
-    void updateCropDrag(const QPointF& imagePos);
+    /// @brief Computes the updated rectangle for an interactive drag gesture.
+    QRect computeDraggedRect(RectDragMode dragMode, const QRect& startRect, const QPointF& anchor,
+                             const QPointF& dragStartImagePos, const QPointF& currentImagePos,
+                             double aspectRatio) const;
+
+    /// @brief Starts dragging or creating a rectangle for Crop or Select mode.
+    void beginRectDrag(const QRect& currentRect, const QPointF& widgetPos,
+                       const QPointF& imagePos, bool clearOnCreate);
 
     /// @brief Reshapes or initializes m_cropRect to match a fixed aspect ratio.
     void applyAspectRatioToSelection();
 
     /// @brief Updates m_cropRect and emits cropSelectionChanged if it changed.
     void setCropRectInternal(const QRect& rect);
+
+    /// @brief Updates m_filterSelectionRect and emits filterSelectionChanged if it changed.
+    void setFilterSelectionRectInternal(const QRect& rect);
 
     QImage m_image;
     QBrush m_checkerBrush;
@@ -174,10 +209,17 @@ private:
     bool m_spacePressed = false;
     QPointF m_lastMousePos;
 
+    // Shared drag gesture state (used by active Crop or Select interaction)
+    RectDragMode m_rectDragMode = RectDragMode::None;
+    QPointF m_rectAnchor;
+    QPointF m_rectDragStartImagePos;
+    QRect m_rectDragStartRect;
+
+    // Crop state
     double m_cropAspectRatio = 0.0;
     QRect m_cropRect;
-    CropDragMode m_cropDragMode = CropDragMode::None;
-    QPointF m_cropAnchor;
-    QPointF m_cropDragStartImagePos;
-    QRect m_cropStartRect;
+
+    // Persistent filter region selection state
+    QRect m_filterSelectionRect;
+    bool m_filterSelectionInverted = false;
 };

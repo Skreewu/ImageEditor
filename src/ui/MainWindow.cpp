@@ -23,6 +23,7 @@
 #include <QMessageBox>
 #include <QMimeData>
 #include <QSettings>
+#include <QSignalBlocker>
 #include <QStatusBar>
 #include <QTabWidget>
 #include <QToolBar>
@@ -30,6 +31,7 @@
 #include <QtConcurrent/QtConcurrentRun>
 
 #include <cmath>
+#include <utility>
 
 namespace {
 
@@ -64,6 +66,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     m_defaultWindowState = saveState();
     restoreWindowLayout();
     m_cropToolBar->setVisible(false);
+    m_selectionToolBar->setVisible(false);
 
     updateUiState();
     updateWindowTitle();
@@ -135,6 +138,8 @@ void MainWindow::setupUi() {
     connect(m_canvas, &ImageCanvas::cropSelectionChanged, this,
             &MainWindow::onCropSelectionChanged);
     connect(m_canvas, &ImageCanvas::cropRequested, this, &MainWindow::applyCrop);
+    connect(m_canvas, &ImageCanvas::filterSelectionChanged, this,
+            &MainWindow::onFilterSelectionChanged);
     connect(m_canvas, &ImageCanvas::cursorImagePositionChanged, this,
             &MainWindow::onCursorImagePositionChanged);
 }
@@ -196,6 +201,14 @@ void MainWindow::createActions() {
                                                  "Mouse)"));
     m_toolActionGroup->addAction(m_panToolAction);
 
+    m_selectToolAction = new QAction(QStringLiteral("&Select Region"), this);
+    m_selectToolAction->setIconText(QStringLiteral("Select"));
+    m_selectToolAction->setCheckable(true);
+    m_selectToolAction->setStatusTip(
+        QStringLiteral("Drag on the canvas to restrict filters and curves to a rectangular area "
+                       "(Esc or Ctrl+D to clear)"));
+    m_toolActionGroup->addAction(m_selectToolAction);
+
     m_cropToolAction = new QAction(QStringLiteral("&Crop"), this);
     m_cropToolAction->setIconText(QStringLiteral("Crop"));
     m_cropToolAction->setCheckable(true);
@@ -204,6 +217,23 @@ void MainWindow::createActions() {
     m_toolActionGroup->addAction(m_cropToolAction);
 
     connect(m_toolActionGroup, &QActionGroup::triggered, this, &MainWindow::onToolModeChanged);
+
+    m_invertSelectionAction = new QAction(QStringLiteral("&Invert Selection"), this);
+    m_invertSelectionAction->setIconText(QStringLiteral("Invert"));
+    m_invertSelectionAction->setCheckable(true);
+    m_invertSelectionAction->setShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_I));
+    m_invertSelectionAction->setStatusTip(
+        QStringLiteral("Apply filters outside the selected region instead of inside"));
+    connect(m_invertSelectionAction, &QAction::toggled, m_canvas,
+            &ImageCanvas::setFilterSelectionInverted);
+
+    m_clearSelectionAction = new QAction(QStringLiteral("C&lear Selection"), this);
+    m_clearSelectionAction->setIconText(QStringLiteral("Clear"));
+    m_clearSelectionAction->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_D));
+    m_clearSelectionAction->setStatusTip(
+        QStringLiteral("Remove the active filter region selection"));
+    connect(m_clearSelectionAction, &QAction::triggered, m_canvas,
+            &ImageCanvas::clearFilterSelection);
 
     m_applyCropAction = new QAction(QStringLiteral("Apply Crop"), this);
     m_applyCropAction->setStatusTip(QStringLiteral("Crop the image to the current selection"));
@@ -350,6 +380,19 @@ void MainWindow::setupToolBars() {
     m_cropToolBar->addAction(m_cancelCropAction);
     m_cropToolBar->setVisible(false);
 
+    // Contextual Filter Selection toolbar (shown when Select tool or a filter selection is active).
+    m_selectionToolBar = addToolBar(QStringLiteral("Selection Options"));
+    m_selectionToolBar->setObjectName(QStringLiteral("SelectionToolBar"));
+    m_selectionToolBar->setMovable(true);
+
+    m_selectionInfoLabel = new QLabel(QStringLiteral(" Drag to select filter region "),
+                                      m_selectionToolBar);
+    m_selectionToolBar->addWidget(m_selectionInfoLabel);
+    m_selectionToolBar->addSeparator();
+    m_selectionToolBar->addAction(m_invertSelectionAction);
+    m_selectionToolBar->addAction(m_clearSelectionAction);
+    m_selectionToolBar->setVisible(false);
+
     // Left Tools toolbar.
     m_toolsToolBar = new QToolBar(QStringLiteral("Tools"), this);
     m_toolsToolBar->setObjectName(QStringLiteral("ToolsToolBar"));
@@ -357,6 +400,7 @@ void MainWindow::setupToolBars() {
     addToolBar(Qt::LeftToolBarArea, m_toolsToolBar);
 
     m_toolsToolBar->addAction(m_panToolAction);
+    m_toolsToolBar->addAction(m_selectToolAction);
     m_toolsToolBar->addAction(m_cropToolAction);
     m_toolsToolBar->addSeparator();
     m_toolsToolBar->addAction(m_rotateCcwAction);
@@ -422,6 +466,10 @@ void MainWindow::setupMenus() {
     QMenu* editMenu = menuBar()->addMenu(QStringLiteral("&Edit"));
     editMenu->addAction(m_undoAction);
     editMenu->addAction(m_redoAction);
+    editMenu->addSeparator();
+    editMenu->addAction(m_selectToolAction);
+    editMenu->addAction(m_invertSelectionAction);
+    editMenu->addAction(m_clearSelectionAction);
     editMenu->addSeparator();
     editMenu->addAction(m_cropToolAction);
     editMenu->addAction(m_applyCropAction);
@@ -513,6 +561,7 @@ bool MainWindow::openImageFile(const QString& filePath) {
     invalidatePreviewAndResetAdjustments();
 
     m_panToolAction->setChecked(true);
+    m_canvas->clearFilterSelection();
     m_canvas->setToolMode(ImageCanvas::ToolMode::Pan);
     m_canvas->setImage(m_document.image());
     m_canvas->fitToWindow();
@@ -712,16 +761,25 @@ void MainWindow::applyCrop(const QRect& cropRect) {
 }
 
 void MainWindow::onToolModeChanged() {
-    const bool cropActive = m_cropToolAction->isChecked() && !m_document.isEmpty();
-    m_canvas->setToolMode(cropActive ? ImageCanvas::ToolMode::Crop : ImageCanvas::ToolMode::Pan);
-    m_cropToolBar->setVisible(cropActive);
+    const bool hasImage = !m_document.isEmpty();
+    const bool cropActive = hasImage && m_cropToolAction->isChecked();
+    const bool selectActive = hasImage && m_selectToolAction->isChecked();
 
     if (cropActive) {
+        m_canvas->setToolMode(ImageCanvas::ToolMode::Crop);
         m_canvas->setCropAspectRatio(resolveCropAspectRatio(m_cropAspectComboBox->currentIndex()));
         statusBar()->showMessage(
             QStringLiteral("Crop mode: drag to select area, Enter or double-click to apply, Esc to "
                            "cancel"),
             5000);
+    } else if (selectActive) {
+        m_canvas->setToolMode(ImageCanvas::ToolMode::Select);
+        statusBar()->showMessage(
+            QStringLiteral("Select mode: drag to limit filters and curves to a region (Esc or "
+                           "Ctrl+D to clear)"),
+            5000);
+    } else {
+        m_canvas->setToolMode(ImageCanvas::ToolMode::Pan);
     }
 
     updateUiState();
@@ -745,6 +803,31 @@ void MainWindow::onCropSelectionChanged(const QRect& cropRect) {
             QStringLiteral("Crop: %1 x %2").arg(cropRect.width()).arg(cropRect.height()));
     } else {
         m_cursorStatusLabel->setText(QStringLiteral("Pos: -"));
+    }
+}
+
+void MainWindow::onFilterSelectionChanged(const QRect& selectionRect, bool inverted) {
+    const bool hasSelection = selectionRect.isValid() && !selectionRect.isEmpty();
+
+    {
+        const QSignalBlocker blocker(m_invertSelectionAction);
+        m_invertSelectionAction->setChecked(hasSelection && inverted);
+    }
+
+    if (hasSelection) {
+        const QString suffix = inverted ? QStringLiteral(" (Inverted)") : QString();
+        m_selectionInfoLabel->setText(QStringLiteral(" Region: %1 x %2%3 ")
+                                          .arg(selectionRect.width())
+                                          .arg(selectionRect.height())
+                                          .arg(suffix));
+    } else {
+        m_selectionInfoLabel->setText(QStringLiteral(" Drag to select filter region "));
+    }
+
+    updateUiState();
+
+    if (m_activePreviewSource != PreviewSource::None) {
+        schedulePreview();
     }
 }
 
@@ -779,7 +862,12 @@ void MainWindow::onCurvesApplyRequested(const CurvesProcessor::CurvesLuts& luts)
         m_cachedPreviewSource == PreviewSource::Curves) {
         result = m_cachedPreviewImage;
     } else {
-        result = CurvesProcessor::applyCurves(m_document.image(), luts);
+        const ImageProcessor::FilterOperation operation = wrapOperationWithSelection(
+            [luts](const QImage& sourceImage) {
+                return CurvesProcessor::applyCurves(sourceImage, luts);
+            },
+            RegionMask::ApplicationMode::CropAndPaste);
+        result = operation(m_document.image());
     }
 
     commitImageEdit(result, QStringLiteral("Color Curves"));
@@ -800,10 +888,13 @@ void MainWindow::onEffectsApplyRequested() {
         m_cachedPreviewSource == PreviewSource::Effects) {
         result = m_cachedPreviewImage;
     } else {
-        const ImageProcessor::FilterOperation operation = m_effectsPanel->createCurrentOperation();
-        if (!operation) {
+        const ImageProcessor::FilterOperation baseOperation =
+            m_effectsPanel->createCurrentOperation();
+        if (!baseOperation) {
             return;
         }
+        const ImageProcessor::FilterOperation operation =
+            wrapOperationWithSelection(baseOperation, m_effectsPanel->currentRegionMode());
         result = operation(m_document.image());
     }
 
@@ -865,7 +956,7 @@ void MainWindow::resetWindowLayout() {
     if (!m_defaultWindowState.isEmpty()) {
         restoreState(m_defaultWindowState);
     }
-    m_cropToolBar->setVisible(m_cropToolAction->isChecked() && !m_document.isEmpty());
+    updateUiState();
     statusBar()->showMessage(QStringLiteral("Layout restored to default"), 3000);
 }
 
@@ -895,6 +986,20 @@ void MainWindow::commitImageEdit(const QImage& editedImage, const QString& descr
     updateDocumentInfo();
     refreshCurvesHistograms();
     statusBar()->showMessage(QStringLiteral("Applied: %1").arg(description), 3000);
+}
+
+ImageProcessor::FilterOperation MainWindow::wrapOperationWithSelection(
+    ImageProcessor::FilterOperation operation, RegionMask::ApplicationMode mode) const {
+    if (!operation || !m_canvas || !m_canvas->hasFilterSelection()) {
+        return operation;
+    }
+
+    const QRect selectionRect = m_canvas->filterSelectionRect();
+    const bool inverted = m_canvas->isFilterSelectionInverted();
+    return [operation = std::move(operation), selectionRect, inverted,
+            mode](const QImage& sourceImage) {
+        return RegionMask::applyToRegion(sourceImage, selectionRect, inverted, mode, operation);
+    };
 }
 
 void MainWindow::invalidatePreviewAndResetAdjustments() {
@@ -941,11 +1046,14 @@ void MainWindow::startPendingPreview() {
     ImageProcessor::FilterOperation operation;
     if (m_activePreviewSource == PreviewSource::Curves) {
         const CurvesProcessor::CurvesLuts luts = m_curvesPanel->currentLuts();
-        operation = [luts](const QImage& sourceImage) {
-            return CurvesProcessor::applyCurves(sourceImage, luts);
-        };
+        operation = wrapOperationWithSelection(
+            [luts](const QImage& sourceImage) {
+                return CurvesProcessor::applyCurves(sourceImage, luts);
+            },
+            RegionMask::ApplicationMode::CropAndPaste);
     } else if (m_activePreviewSource == PreviewSource::Effects) {
-        operation = m_effectsPanel->createCurrentOperation();
+        operation = wrapOperationWithSelection(m_effectsPanel->createCurrentOperation(),
+                                               m_effectsPanel->currentRegionMode());
     }
 
     if (!operation) {
@@ -1049,8 +1157,9 @@ void MainWindow::updateUiState() {
     m_redoAction->setText(canRedo ? QStringLiteral("&Redo %1").arg(m_document.redoText())
                                   : QStringLiteral("&Redo"));
 
-    // Basic tools & navigation (Step 2).
+    // Basic tools & navigation (Step 2) + Filter region selection.
     m_panToolAction->setEnabled(hasImage);
+    m_selectToolAction->setEnabled(hasImage);
     m_cropToolAction->setEnabled(hasImage);
     m_resizeAction->setEnabled(hasImage);
     m_rotateCcwAction->setEnabled(hasImage);
@@ -1065,9 +1174,15 @@ void MainWindow::updateUiState() {
 
     const bool cropActive = hasImage && m_cropToolAction->isChecked();
     m_cropToolBar->setVisible(cropActive);
-    const bool hasSelection = cropActive && m_canvas->hasCropSelection();
-    m_applyCropAction->setEnabled(hasSelection);
-    m_cancelCropAction->setEnabled(hasSelection);
+    const bool hasCrop = cropActive && m_canvas->hasCropSelection();
+    m_applyCropAction->setEnabled(hasCrop);
+    m_cancelCropAction->setEnabled(hasCrop);
+
+    const bool hasFilterSelection = hasImage && m_canvas->hasFilterSelection();
+    const bool selectActive = hasImage && m_selectToolAction->isChecked();
+    m_selectionToolBar->setVisible(!cropActive && (selectActive || hasFilterSelection));
+    m_invertSelectionAction->setEnabled(hasFilterSelection);
+    m_clearSelectionAction->setEnabled(hasFilterSelection);
 
     // Compare remains disabled until Step 6.
     m_compareAction->setEnabled(false);

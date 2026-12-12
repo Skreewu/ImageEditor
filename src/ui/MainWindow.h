@@ -2,6 +2,7 @@
 
 #include "core/ImageDocument.h"
 #include "core/ImageProcessor.h"
+#include "core/RegionMask.h"
 #include "core/curves/CurvesProcessor.h"
 #include "ui/panels/EffectsPanel.h"
 
@@ -96,6 +97,9 @@ private slots:
     /// @brief Updates crop toolbar controls and status readout when crop selection changes.
     void onCropSelectionChanged(const QRect& cropRect);
 
+    /// @brief Updates selection toolbar controls and refreshes live preview when ROI changes.
+    void onFilterSelectionChanged(const QRect& selectionRect, bool inverted);
+
     /// @brief Updates cursor pixel coordinates in the status bar.
     void onCursorImagePositionChanged(const QPoint& imagePos, bool insideImage);
 
@@ -156,6 +160,10 @@ private:
 
     /// @brief Commits an edited image to the document and refreshes canvas, title, and metadata.
     void commitImageEdit(const QImage& editedImage, const QString& description);
+
+    /// @brief Wraps an operation with active filter region masking if a selection is present.
+    ImageProcessor::FilterOperation wrapOperationWithSelection(
+        ImageProcessor::FilterOperation operation, RegionMask::ApplicationMode mode) const;
 
     /// @brief Invalidates any in-flight preview and resets curve and effect controls.
     void invalidatePreviewAndResetAdjustments();
@@ -234,8 +242,10 @@ private:
     // Toolbars
     QToolBar* m_mainToolBar = nullptr;
     QToolBar* m_cropToolBar = nullptr;
+    QToolBar* m_selectionToolBar = nullptr;
     QToolBar* m_toolsToolBar = nullptr;
     QComboBox* m_cropAspectComboBox = nullptr;
+    QLabel* m_selectionInfoLabel = nullptr;
 
     // Status & toolbar indicators
     QLabel* m_zoomToolBarLabel = nullptr;
@@ -256,6 +266,9 @@ private:
     QAction* m_redoAction = nullptr;
     QActionGroup* m_toolActionGroup = nullptr;
     QAction* m_panToolAction = nullptr;
+    QAction* m_selectToolAction = nullptr;
+    QAction* m_invertSelectionAction = nullptr;
+    QAction* m_clearSelectionAction = nullptr;
     QAction* m_cropToolAction = nullptr;
     QAction* m_applyCropAction = nullptr;
     QAction* m_cancelCropAction = nullptr;

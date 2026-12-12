@@ -20,6 +20,8 @@ add_library(ImageEditorCore STATIC
     src/core/ImageProcessor.h
     src/core/ImageTransform.cpp
     src/core/ImageTransform.h
+    src/core/RegionMask.cpp
+    src/core/RegionMask.h
     src/core/curves/CurveModel.cpp
     src/core/curves/CurveModel.h
     src/core/curves/CurvesProcessor.cpp
