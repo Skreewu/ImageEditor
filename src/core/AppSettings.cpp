@@ -14,6 +14,23 @@ int normalizeCurvesGridStep(int step) {
     return 32;
 }
 
+AppSettings::Language parseLanguage(const QString& code) {
+    if (code.compare(QStringLiteral("ru"), Qt::CaseInsensitive) == 0) {
+        return AppSettings::Language::Russian;
+    }
+    return AppSettings::Language::English;
+}
+
+QString languageToCode(AppSettings::Language language) {
+    switch (language) {
+        case AppSettings::Language::Russian:
+            return QStringLiteral("ru");
+        case AppSettings::Language::English:
+        default:
+            return QStringLiteral("en");
+    }
+}
+
 } // namespace
 
 AppSettings AppSettings::load() {
@@ -45,6 +62,9 @@ AppSettings AppSettings::load() {
             .value(QStringLiteral("Settings/rememberWindowLayout"), settings.rememberWindowLayout)
             .toBool();
 
+    settings.language = parseLanguage(
+        storage.value(QStringLiteral("Settings/language"), QStringLiteral("en")).toString());
+
     return settings;
 }
 
@@ -62,4 +82,5 @@ void AppSettings::save(const AppSettings& settings) {
                      settings.livePreviewByDefault);
     storage.setValue(QStringLiteral("Settings/rememberWindowLayout"),
                      settings.rememberWindowLayout);
+    storage.setValue(QStringLiteral("Settings/language"), languageToCode(settings.language));
 }

@@ -13,13 +13,16 @@
 #include <QCloseEvent>
 #include <QComboBox>
 #include <QCoreApplication>
+#include <QDir>
 #include <QDockWidget>
 #include <QDragEnterEvent>
 #include <QDropEvent>
+#include <QEvent>
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QKeySequence>
 #include <QLabel>
+#include <QLibraryInfo>
 #include <QMenu>
 #include <QMenuBar>
 #include <QMessageBox>
@@ -59,6 +62,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
             &MainWindow::onHistogramsFinished);
 
     m_settings = AppSettings::load();
+    applyLanguage(m_settings.language);
 
     setupUi();
     createActions();
@@ -66,6 +70,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     setupDockPanels();
     setupMenus();
     setupStatusBar();
+    retranslateUi();
 
     m_defaultWindowState = saveState();
     if (m_settings.rememberWindowLayout) {
@@ -79,6 +84,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     updateUiState();
     updateWindowTitle();
     updateDocumentInfo();
+    statusBar()->showMessage(tr("Ready"));
 }
 
 MainWindow::~MainWindow() {
@@ -134,6 +140,13 @@ void MainWindow::dropEvent(QDropEvent* event) {
     event->ignore();
 }
 
+void MainWindow::changeEvent(QEvent* event) {
+    if (event->type() == QEvent::LanguageChange) {
+        retranslateUi();
+    }
+    QMainWindow::changeEvent(event);
+}
+
 void MainWindow::setupUi() {
     setMinimumSize(900, 600);
     resize(1280, 800);
@@ -156,203 +169,144 @@ void MainWindow::setupUi() {
 
 void MainWindow::createActions() {
     // File actions
-    m_openAction = new QAction(QStringLiteral("&Open..."), this);
-    m_openAction->setIconText(QStringLiteral("Open"));
+    m_openAction = new QAction(this);
     m_openAction->setShortcut(QKeySequence::Open);
-    m_openAction->setStatusTip(QStringLiteral("Open an image file from disk"));
     connect(m_openAction, &QAction::triggered, this, &MainWindow::openImage);
 
-    m_saveAction = new QAction(QStringLiteral("&Save"), this);
-    m_saveAction->setIconText(QStringLiteral("Save"));
+    m_saveAction = new QAction(this);
     m_saveAction->setShortcut(QKeySequence::Save);
-    m_saveAction->setStatusTip(QStringLiteral("Save changes to the current image file"));
     connect(m_saveAction, &QAction::triggered, this, &MainWindow::saveImage);
 
-    m_saveAsAction = new QAction(QStringLiteral("Save &As..."), this);
+    m_saveAsAction = new QAction(this);
     m_saveAsAction->setShortcut(QKeySequence::SaveAs);
-    m_saveAsAction->setStatusTip(QStringLiteral("Save the current image to a new file"));
     connect(m_saveAsAction, &QAction::triggered, this, &MainWindow::saveImageAs);
 
-    m_closeAction = new QAction(QStringLiteral("&Close Image"), this);
+    m_closeAction = new QAction(this);
     m_closeAction->setShortcut(QKeySequence::Close);
-    m_closeAction->setStatusTip(QStringLiteral("Close the currently loaded image"));
     connect(m_closeAction, &QAction::triggered, this, &MainWindow::closeImage);
 
-    m_settingsAction = new QAction(QStringLiteral("Se&ttings..."), this);
-    m_settingsAction->setStatusTip(QStringLiteral("Configure application preferences"));
+    m_settingsAction = new QAction(this);
     connect(m_settingsAction, &QAction::triggered, this, &MainWindow::showSettingsDialog);
 
-    m_exitAction = new QAction(QStringLiteral("E&xit"), this);
+    m_exitAction = new QAction(this);
     m_exitAction->setShortcut(QKeySequence::Quit);
-    m_exitAction->setStatusTip(QStringLiteral("Exit the application"));
     connect(m_exitAction, &QAction::triggered, this, &QWidget::close);
 
     // Edit & tool actions
-    m_undoAction = new QAction(QStringLiteral("&Undo"), this);
-    m_undoAction->setIconText(QStringLiteral("Undo"));
+    m_undoAction = new QAction(this);
     m_undoAction->setShortcut(QKeySequence::Undo);
-    m_undoAction->setStatusTip(QStringLiteral("Undo the last operation"));
     connect(m_undoAction, &QAction::triggered, this, &MainWindow::undoEdit);
 
-    m_redoAction = new QAction(QStringLiteral("&Redo"), this);
-    m_redoAction->setIconText(QStringLiteral("Redo"));
+    m_redoAction = new QAction(this);
     m_redoAction->setShortcut(QKeySequence::Redo);
-    m_redoAction->setStatusTip(QStringLiteral("Redo the previously undone operation"));
     connect(m_redoAction, &QAction::triggered, this, &MainWindow::redoEdit);
 
     m_toolActionGroup = new QActionGroup(this);
     m_toolActionGroup->setExclusive(true);
 
-    m_panToolAction = new QAction(QStringLiteral("&Pan"), this);
-    m_panToolAction->setIconText(QStringLiteral("Pan"));
+    m_panToolAction = new QAction(this);
     m_panToolAction->setCheckable(true);
     m_panToolAction->setChecked(true);
-    m_panToolAction->setStatusTip(QStringLiteral("Drag to pan the canvas (or hold Space / Middle "
-                                                 "Mouse)"));
     m_toolActionGroup->addAction(m_panToolAction);
 
-    m_selectToolAction = new QAction(QStringLiteral("&Select Region"), this);
-    m_selectToolAction->setIconText(QStringLiteral("Select"));
+    m_selectToolAction = new QAction(this);
     m_selectToolAction->setCheckable(true);
-    m_selectToolAction->setStatusTip(
-        QStringLiteral("Drag on the canvas to restrict filters and curves to a rectangular area "
-                       "(Esc or Ctrl+D to clear)"));
     m_toolActionGroup->addAction(m_selectToolAction);
 
-    m_cropToolAction = new QAction(QStringLiteral("&Crop"), this);
-    m_cropToolAction->setIconText(QStringLiteral("Crop"));
+    m_cropToolAction = new QAction(this);
     m_cropToolAction->setCheckable(true);
-    m_cropToolAction->setStatusTip(QStringLiteral("Drag on the canvas to select a crop region "
-                                                  "(Enter to apply, Esc to cancel)"));
     m_toolActionGroup->addAction(m_cropToolAction);
 
     connect(m_toolActionGroup, &QActionGroup::triggered, this, &MainWindow::onToolModeChanged);
 
-    m_invertSelectionAction = new QAction(QStringLiteral("&Invert Selection"), this);
-    m_invertSelectionAction->setIconText(QStringLiteral("Invert"));
+    m_invertSelectionAction = new QAction(this);
     m_invertSelectionAction->setCheckable(true);
     m_invertSelectionAction->setShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_I));
-    m_invertSelectionAction->setStatusTip(
-        QStringLiteral("Apply filters outside the selected region instead of inside"));
     connect(m_invertSelectionAction, &QAction::toggled, m_canvas,
             &ImageCanvas::setFilterSelectionInverted);
 
-    m_clearSelectionAction = new QAction(QStringLiteral("C&lear Selection"), this);
-    m_clearSelectionAction->setIconText(QStringLiteral("Clear"));
+    m_clearSelectionAction = new QAction(this);
     m_clearSelectionAction->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_D));
-    m_clearSelectionAction->setStatusTip(
-        QStringLiteral("Remove the active filter region selection"));
     connect(m_clearSelectionAction, &QAction::triggered, m_canvas,
             &ImageCanvas::clearFilterSelection);
 
-    m_applyCropAction = new QAction(QStringLiteral("Apply Crop"), this);
-    m_applyCropAction->setStatusTip(QStringLiteral("Crop the image to the current selection"));
+    m_applyCropAction = new QAction(this);
     connect(m_applyCropAction, &QAction::triggered, m_canvas, &ImageCanvas::confirmCrop);
 
-    m_cancelCropAction = new QAction(QStringLiteral("Cancel Crop"), this);
-    m_cancelCropAction->setStatusTip(QStringLiteral("Clear the current crop selection"));
+    m_cancelCropAction = new QAction(this);
     connect(m_cancelCropAction, &QAction::triggered, m_canvas, &ImageCanvas::cancelCrop);
 
-    m_resizeAction = new QAction(QStringLiteral("&Resize..."), this);
-    m_resizeAction->setIconText(QStringLiteral("Resize"));
-    m_resizeAction->setStatusTip(QStringLiteral("Resize image dimensions"));
+    m_resizeAction = new QAction(this);
     connect(m_resizeAction, &QAction::triggered, this, &MainWindow::resizeImage);
 
-    m_rotateCcwAction = new QAction(QStringLiteral("Rotate 90 deg &CCW"), this);
-    m_rotateCcwAction->setIconText(QStringLiteral("Rot CCW"));
-    m_rotateCcwAction->setStatusTip(QStringLiteral("Rotate image 90 degrees counter-clockwise"));
+    m_rotateCcwAction = new QAction(this);
     connect(m_rotateCcwAction, &QAction::triggered, this, &MainWindow::rotateImageCCW);
 
-    m_rotateCwAction = new QAction(QStringLiteral("Rotate 90 deg C&W"), this);
-    m_rotateCwAction->setIconText(QStringLiteral("Rot CW"));
-    m_rotateCwAction->setStatusTip(QStringLiteral("Rotate image 90 degrees clockwise"));
+    m_rotateCwAction = new QAction(this);
     connect(m_rotateCwAction, &QAction::triggered, this, &MainWindow::rotateImageCW);
 
-    m_flipHorizontalAction = new QAction(QStringLiteral("Flip &Horizontal"), this);
-    m_flipHorizontalAction->setIconText(QStringLiteral("Flip H"));
-    m_flipHorizontalAction->setStatusTip(QStringLiteral("Flip image horizontally"));
+    m_flipHorizontalAction = new QAction(this);
     connect(m_flipHorizontalAction, &QAction::triggered, this, &MainWindow::flipImageHorizontal);
 
-    m_flipVerticalAction = new QAction(QStringLiteral("Flip &Vertical"), this);
-    m_flipVerticalAction->setIconText(QStringLiteral("Flip V"));
-    m_flipVerticalAction->setStatusTip(QStringLiteral("Flip image vertically"));
+    m_flipVerticalAction = new QAction(this);
     connect(m_flipVerticalAction, &QAction::triggered, this, &MainWindow::flipImageVertical);
 
     // View actions
-    m_zoomInAction = new QAction(QStringLiteral("Zoom &In"), this);
-    m_zoomInAction->setIconText(QStringLiteral("Zoom +"));
+    m_zoomInAction = new QAction(this);
     m_zoomInAction->setShortcut(QKeySequence::ZoomIn);
-    m_zoomInAction->setStatusTip(QStringLiteral("Zoom in on the canvas"));
     connect(m_zoomInAction, &QAction::triggered, m_canvas, &ImageCanvas::zoomIn);
 
-    m_zoomOutAction = new QAction(QStringLiteral("Zoom &Out"), this);
-    m_zoomOutAction->setIconText(QStringLiteral("Zoom -"));
+    m_zoomOutAction = new QAction(this);
     m_zoomOutAction->setShortcut(QKeySequence::ZoomOut);
-    m_zoomOutAction->setStatusTip(QStringLiteral("Zoom out of the canvas"));
     connect(m_zoomOutAction, &QAction::triggered, m_canvas, &ImageCanvas::zoomOut);
 
-    m_actualSizeAction = new QAction(QStringLiteral("&Actual Size (100%)"), this);
+    m_actualSizeAction = new QAction(this);
     m_actualSizeAction->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_0));
-    m_actualSizeAction->setStatusTip(QStringLiteral("Display image at 100% scale"));
     connect(m_actualSizeAction, &QAction::triggered, m_canvas, &ImageCanvas::resetZoom);
 
-    m_fitToWindowAction = new QAction(QStringLiteral("&Fit to Window"), this);
-    m_fitToWindowAction->setIconText(QStringLiteral("Fit"));
+    m_fitToWindowAction = new QAction(this);
     m_fitToWindowAction->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_1));
-    m_fitToWindowAction->setStatusTip(QStringLiteral("Scale image to fit the viewport"));
     connect(m_fitToWindowAction, &QAction::triggered, m_canvas, &ImageCanvas::fitToWindow);
 
-    m_compareAction = new QAction(QStringLiteral("&Compare with Original"), this);
-    m_compareAction->setIconText(QStringLiteral("Compare"));
+    m_compareAction = new QAction(this);
     m_compareAction->setCheckable(true);
     m_compareAction->setShortcut(QKeySequence(Qt::Key_Backslash));
-    m_compareAction->setStatusTip(
-        QStringLiteral("Compare current image with the unmodified original (\\ to toggle)"));
     connect(m_compareAction, &QAction::toggled, this, &MainWindow::onCompareToggled);
 
-    m_centerCompareSplitAction = new QAction(QStringLiteral("Center Split (50%)"), this);
-    m_centerCompareSplitAction->setStatusTip(
-        QStringLiteral("Reset the split comparison divider to the center"));
+    m_centerCompareSplitAction = new QAction(this);
     connect(m_centerCompareSplitAction, &QAction::triggered, this,
             [this]() { m_canvas->setCompareSplitPosition(0.5); });
 
-    m_resetLayoutAction = new QAction(QStringLiteral("&Reset Layout"), this);
-    m_resetLayoutAction->setStatusTip(QStringLiteral("Restore default toolbar and dock positions"));
+    m_resetLayoutAction = new QAction(this);
     connect(m_resetLayoutAction, &QAction::triggered, this, &MainWindow::resetWindowLayout);
 
     // Filter navigation actions
-    m_curvesFilterAction = new QAction(QStringLiteral("Color &Curves"), this);
-    m_curvesFilterAction->setStatusTip(QStringLiteral("Open the Color Curves dock panel"));
+    m_curvesFilterAction = new QAction(this);
     connect(m_curvesFilterAction, &QAction::triggered, this, &MainWindow::openCurvesPanel);
 
-    m_chromaticAberrationAction = new QAction(QStringLiteral("Chromatic &Aberration"), this);
-    m_chromaticAberrationAction->setStatusTip(QStringLiteral("Open Chromatic Aberration settings"));
+    m_chromaticAberrationAction = new QAction(this);
     connect(m_chromaticAberrationAction, &QAction::triggered, this,
             [this]() { openEffectPanel(EffectsPanel::EffectType::ChromaticAberration); });
 
-    m_pixelSortingAction = new QAction(QStringLiteral("&Pixel Sorting"), this);
-    m_pixelSortingAction->setStatusTip(QStringLiteral("Open Pixel Sorting settings"));
+    m_pixelSortingAction = new QAction(this);
     connect(m_pixelSortingAction, &QAction::triggered, this,
             [this]() { openEffectPanel(EffectsPanel::EffectType::PixelSorting); });
 
-    m_grayscaleDitheringAction = new QAction(QStringLiteral("&Grayscale && Dithering"), this);
-    m_grayscaleDitheringAction->setStatusTip(QStringLiteral("Open Grayscale & Dithering settings"));
+    m_grayscaleDitheringAction = new QAction(this);
     connect(m_grayscaleDitheringAction, &QAction::triggered, this,
             [this]() { openEffectPanel(EffectsPanel::EffectType::GrayscaleDithering); });
 
-    m_vhsEffectAction = new QAction(QStringLiteral("&VHS Effect"), this);
-    m_vhsEffectAction->setStatusTip(QStringLiteral("Open VHS Effect settings"));
+    m_vhsEffectAction = new QAction(this);
     connect(m_vhsEffectAction, &QAction::triggered, this,
             [this]() { openEffectPanel(EffectsPanel::EffectType::Vhs); });
 
     // Help actions
-    m_aboutAction = new QAction(QStringLiteral("&About ImageEditor"), this);
-    m_aboutAction->setStatusTip(QStringLiteral("Show information about ImageEditor"));
+    m_aboutAction = new QAction(this);
     connect(m_aboutAction, &QAction::triggered, this, &MainWindow::showAboutDialog);
 }
 
 void MainWindow::setupToolBars() {
-    m_mainToolBar = addToolBar(QStringLiteral("Main Toolbar"));
+    m_mainToolBar = addToolBar(QString());
     m_mainToolBar->setObjectName(QStringLiteral("MainToolBar"));
     m_mainToolBar->setMovable(true);
 
@@ -375,16 +329,17 @@ void MainWindow::setupToolBars() {
     m_mainToolBar->addAction(m_compareAction);
 
     // Contextual Crop toolbar (shown when Crop tool is active).
-    m_cropToolBar = addToolBar(QStringLiteral("Crop Options"));
+    m_cropToolBar = addToolBar(QString());
     m_cropToolBar->setObjectName(QStringLiteral("CropToolBar"));
     m_cropToolBar->setMovable(true);
 
-    m_cropToolBar->addWidget(new QLabel(QStringLiteral(" Aspect: "), m_cropToolBar));
+    m_cropAspectLabel = new QLabel(m_cropToolBar);
+    m_cropToolBar->addWidget(m_cropAspectLabel);
 
     m_cropAspectComboBox = new QComboBox(m_cropToolBar);
-    m_cropAspectComboBox->addItem(QStringLiteral("Free"), PresetFree);
-    m_cropAspectComboBox->addItem(QStringLiteral("Original"), PresetOriginal);
-    m_cropAspectComboBox->addItem(QStringLiteral("1:1 (Square)"), PresetSquare);
+    m_cropAspectComboBox->addItem(QString(), PresetFree);
+    m_cropAspectComboBox->addItem(QString(), PresetOriginal);
+    m_cropAspectComboBox->addItem(QString(), PresetSquare);
     m_cropAspectComboBox->addItem(QStringLiteral("4:3"), Preset4x3);
     m_cropAspectComboBox->addItem(QStringLiteral("3:2"), Preset3x2);
     m_cropAspectComboBox->addItem(QStringLiteral("16:9"), Preset16x9);
@@ -399,12 +354,11 @@ void MainWindow::setupToolBars() {
     m_cropToolBar->setVisible(false);
 
     // Contextual Filter Selection toolbar (shown when Select tool or a filter selection is active).
-    m_selectionToolBar = addToolBar(QStringLiteral("Selection Options"));
+    m_selectionToolBar = addToolBar(QString());
     m_selectionToolBar->setObjectName(QStringLiteral("SelectionToolBar"));
     m_selectionToolBar->setMovable(true);
 
-    m_selectionInfoLabel = new QLabel(QStringLiteral(" Drag to select filter region "),
-                                      m_selectionToolBar);
+    m_selectionInfoLabel = new QLabel(m_selectionToolBar);
     m_selectionToolBar->addWidget(m_selectionInfoLabel);
     m_selectionToolBar->addSeparator();
     m_selectionToolBar->addAction(m_invertSelectionAction);
@@ -412,16 +366,17 @@ void MainWindow::setupToolBars() {
     m_selectionToolBar->setVisible(false);
 
     // Contextual Compare toolbar (shown while comparing with the original image).
-    m_compareToolBar = addToolBar(QStringLiteral("Compare Options"));
+    m_compareToolBar = addToolBar(QString());
     m_compareToolBar->setObjectName(QStringLiteral("CompareToolBar"));
     m_compareToolBar->setMovable(true);
 
-    m_compareToolBar->addWidget(new QLabel(QStringLiteral(" Compare: "), m_compareToolBar));
+    m_compareModeLabel = new QLabel(m_compareToolBar);
+    m_compareToolBar->addWidget(m_compareModeLabel);
 
     m_compareModeComboBox = new QComboBox(m_compareToolBar);
-    m_compareModeComboBox->addItem(QStringLiteral("Split View"),
+    m_compareModeComboBox->addItem(QString(),
                                    static_cast<int>(ImageCanvas::CompareMode::SplitView));
-    m_compareModeComboBox->addItem(QStringLiteral("Original Only"),
+    m_compareModeComboBox->addItem(QString(),
                                    static_cast<int>(ImageCanvas::CompareMode::OriginalOnly));
     connect(m_compareModeComboBox, QOverload<int>::of(&QComboBox::currentIndexChanged), this,
             &MainWindow::onCompareModeChanged);
@@ -432,7 +387,7 @@ void MainWindow::setupToolBars() {
     m_compareToolBar->setVisible(false);
 
     // Left Tools toolbar.
-    m_toolsToolBar = new QToolBar(QStringLiteral("Tools"), this);
+    m_toolsToolBar = new QToolBar(this);
     m_toolsToolBar->setObjectName(QStringLiteral("ToolsToolBar"));
     m_toolsToolBar->setMovable(true);
     addToolBar(Qt::LeftToolBarArea, m_toolsToolBar);
@@ -451,7 +406,7 @@ void MainWindow::setupToolBars() {
 
 void MainWindow::setupDockPanels() {
     m_effectsPanel = new EffectsPanel(this);
-    m_effectsDock = new QDockWidget(QStringLiteral("Effects"), this);
+    m_effectsDock = new QDockWidget(this);
     m_effectsDock->setObjectName(QStringLiteral("EffectsDockWidget"));
     m_effectsDock->setAllowedAreas(Qt::LeftDockWidgetArea | Qt::RightDockWidgetArea);
     m_effectsDock->setWidget(m_effectsPanel);
@@ -462,7 +417,7 @@ void MainWindow::setupDockPanels() {
             &MainWindow::onEffectsApplyRequested);
 
     m_curvesPanel = new CurvesPanel(this);
-    m_curvesDock = new QDockWidget(QStringLiteral("Color Curves"), this);
+    m_curvesDock = new QDockWidget(this);
     m_curvesDock->setObjectName(QStringLiteral("CurvesDockWidget"));
     m_curvesDock->setAllowedAreas(Qt::LeftDockWidgetArea | Qt::RightDockWidgetArea);
     m_curvesDock->setWidget(m_curvesPanel);
@@ -473,7 +428,7 @@ void MainWindow::setupDockPanels() {
             &MainWindow::onCurvesApplyRequested);
 
     m_infoPanel = new ImageInfoPanel(this);
-    m_infoDock = new QDockWidget(QStringLiteral("Image Info"), this);
+    m_infoDock = new QDockWidget(this);
     m_infoDock->setObjectName(QStringLiteral("ImageInfoDockWidget"));
     m_infoDock->setAllowedAreas(Qt::LeftDockWidgetArea | Qt::RightDockWidgetArea);
     m_infoDock->setWidget(m_infoPanel);
@@ -491,79 +446,274 @@ void MainWindow::setupDockPanels() {
 }
 
 void MainWindow::setupMenus() {
-    QMenu* fileMenu = menuBar()->addMenu(QStringLiteral("&File"));
-    fileMenu->addAction(m_openAction);
-    fileMenu->addAction(m_saveAction);
-    fileMenu->addAction(m_saveAsAction);
-    fileMenu->addAction(m_closeAction);
-    fileMenu->addSeparator();
-    fileMenu->addAction(m_settingsAction);
-    fileMenu->addSeparator();
-    fileMenu->addAction(m_exitAction);
+    m_fileMenu = menuBar()->addMenu(QString());
+    m_fileMenu->addAction(m_openAction);
+    m_fileMenu->addAction(m_saveAction);
+    m_fileMenu->addAction(m_saveAsAction);
+    m_fileMenu->addAction(m_closeAction);
+    m_fileMenu->addSeparator();
+    m_fileMenu->addAction(m_settingsAction);
+    m_fileMenu->addSeparator();
+    m_fileMenu->addAction(m_exitAction);
 
-    QMenu* editMenu = menuBar()->addMenu(QStringLiteral("&Edit"));
-    editMenu->addAction(m_undoAction);
-    editMenu->addAction(m_redoAction);
-    editMenu->addSeparator();
-    editMenu->addAction(m_selectToolAction);
-    editMenu->addAction(m_invertSelectionAction);
-    editMenu->addAction(m_clearSelectionAction);
-    editMenu->addSeparator();
-    editMenu->addAction(m_cropToolAction);
-    editMenu->addAction(m_applyCropAction);
-    editMenu->addAction(m_cancelCropAction);
-    editMenu->addAction(m_resizeAction);
-    editMenu->addSeparator();
-    editMenu->addAction(m_rotateCcwAction);
-    editMenu->addAction(m_rotateCwAction);
-    editMenu->addAction(m_flipHorizontalAction);
-    editMenu->addAction(m_flipVerticalAction);
+    m_editMenu = menuBar()->addMenu(QString());
+    m_editMenu->addAction(m_undoAction);
+    m_editMenu->addAction(m_redoAction);
+    m_editMenu->addSeparator();
+    m_editMenu->addAction(m_selectToolAction);
+    m_editMenu->addAction(m_invertSelectionAction);
+    m_editMenu->addAction(m_clearSelectionAction);
+    m_editMenu->addSeparator();
+    m_editMenu->addAction(m_cropToolAction);
+    m_editMenu->addAction(m_applyCropAction);
+    m_editMenu->addAction(m_cancelCropAction);
+    m_editMenu->addAction(m_resizeAction);
+    m_editMenu->addSeparator();
+    m_editMenu->addAction(m_rotateCcwAction);
+    m_editMenu->addAction(m_rotateCwAction);
+    m_editMenu->addAction(m_flipHorizontalAction);
+    m_editMenu->addAction(m_flipVerticalAction);
 
-    QMenu* viewMenu = menuBar()->addMenu(QStringLiteral("&View"));
-    viewMenu->addAction(m_zoomInAction);
-    viewMenu->addAction(m_zoomOutAction);
-    viewMenu->addAction(m_actualSizeAction);
-    viewMenu->addAction(m_fitToWindowAction);
-    viewMenu->addSeparator();
-    viewMenu->addAction(m_compareAction);
-    viewMenu->addSeparator();
+    m_viewMenu = menuBar()->addMenu(QString());
+    m_viewMenu->addAction(m_zoomInAction);
+    m_viewMenu->addAction(m_zoomOutAction);
+    m_viewMenu->addAction(m_actualSizeAction);
+    m_viewMenu->addAction(m_fitToWindowAction);
+    m_viewMenu->addSeparator();
+    m_viewMenu->addAction(m_compareAction);
+    m_viewMenu->addSeparator();
 
-    QMenu* panelsMenu = viewMenu->addMenu(QStringLiteral("&Panels"));
-    panelsMenu->addAction(m_mainToolBar->toggleViewAction());
-    panelsMenu->addAction(m_toolsToolBar->toggleViewAction());
-    panelsMenu->addSeparator();
-    panelsMenu->addAction(m_effectsDock->toggleViewAction());
-    panelsMenu->addAction(m_curvesDock->toggleViewAction());
-    panelsMenu->addAction(m_infoDock->toggleViewAction());
+    m_panelsMenu = m_viewMenu->addMenu(QString());
+    m_panelsMenu->addAction(m_mainToolBar->toggleViewAction());
+    m_panelsMenu->addAction(m_toolsToolBar->toggleViewAction());
+    m_panelsMenu->addSeparator();
+    m_panelsMenu->addAction(m_effectsDock->toggleViewAction());
+    m_panelsMenu->addAction(m_curvesDock->toggleViewAction());
+    m_panelsMenu->addAction(m_infoDock->toggleViewAction());
 
-    viewMenu->addAction(m_resetLayoutAction);
+    m_viewMenu->addAction(m_resetLayoutAction);
 
-    QMenu* filtersMenu = menuBar()->addMenu(QStringLiteral("Fi&lters"));
-    filtersMenu->addAction(m_curvesFilterAction);
-    filtersMenu->addSeparator();
-    filtersMenu->addAction(m_chromaticAberrationAction);
-    filtersMenu->addAction(m_pixelSortingAction);
-    filtersMenu->addAction(m_grayscaleDitheringAction);
-    filtersMenu->addAction(m_vhsEffectAction);
+    m_filtersMenu = menuBar()->addMenu(QString());
+    m_filtersMenu->addAction(m_curvesFilterAction);
+    m_filtersMenu->addSeparator();
+    m_filtersMenu->addAction(m_chromaticAberrationAction);
+    m_filtersMenu->addAction(m_pixelSortingAction);
+    m_filtersMenu->addAction(m_grayscaleDitheringAction);
+    m_filtersMenu->addAction(m_vhsEffectAction);
 
-    QMenu* helpMenu = menuBar()->addMenu(QStringLiteral("&Help"));
-    helpMenu->addAction(m_aboutAction);
+    m_helpMenu = menuBar()->addMenu(QString());
+    m_helpMenu->addAction(m_aboutAction);
 }
 
 void MainWindow::setupStatusBar() {
-    m_cursorStatusLabel = new QLabel(QStringLiteral("Pos: -"), this);
+    m_cursorStatusLabel = new QLabel(this);
     m_cursorStatusLabel->setMinimumWidth(145);
 
-    m_resolutionStatusLabel = new QLabel(QStringLiteral("Resolution: -"), this);
+    m_resolutionStatusLabel = new QLabel(this);
     m_resolutionStatusLabel->setMinimumWidth(140);
 
-    m_zoomStatusLabel = new QLabel(QStringLiteral("Zoom: -"), this);
+    m_zoomStatusLabel = new QLabel(this);
     m_zoomStatusLabel->setMinimumWidth(85);
 
     statusBar()->addPermanentWidget(m_cursorStatusLabel);
     statusBar()->addPermanentWidget(m_resolutionStatusLabel);
     statusBar()->addPermanentWidget(m_zoomStatusLabel);
-    statusBar()->showMessage(QStringLiteral("Ready"));
+}
+
+void MainWindow::retranslateUi() {
+    // Menus
+    m_fileMenu->setTitle(tr("&File"));
+    m_editMenu->setTitle(tr("&Edit"));
+    m_viewMenu->setTitle(tr("&View"));
+    m_panelsMenu->setTitle(tr("&Panels"));
+    m_filtersMenu->setTitle(tr("Fi&lters"));
+    m_helpMenu->setTitle(tr("&Help"));
+
+    // Toolbars & docks
+    m_mainToolBar->setWindowTitle(tr("Main Toolbar"));
+    m_cropToolBar->setWindowTitle(tr("Crop Options"));
+    m_selectionToolBar->setWindowTitle(tr("Selection Options"));
+    m_compareToolBar->setWindowTitle(tr("Compare Options"));
+    m_toolsToolBar->setWindowTitle(tr("Tools"));
+
+    m_effectsDock->setWindowTitle(tr("Effects"));
+    m_curvesDock->setWindowTitle(tr("Color Curves"));
+    m_infoDock->setWindowTitle(tr("Image Info"));
+
+    // File actions
+    m_openAction->setText(tr("&Open..."));
+    m_openAction->setIconText(tr("Open"));
+    m_openAction->setStatusTip(tr("Open an image file from disk"));
+
+    m_saveAction->setText(tr("&Save"));
+    m_saveAction->setIconText(tr("Save"));
+    m_saveAction->setStatusTip(tr("Save changes to the current image file"));
+
+    m_saveAsAction->setText(tr("Save &As..."));
+    m_saveAsAction->setStatusTip(tr("Save the current image to a new file"));
+
+    m_closeAction->setText(tr("&Close Image"));
+    m_closeAction->setStatusTip(tr("Close the currently loaded image"));
+
+    m_settingsAction->setText(tr("Se&ttings..."));
+    m_settingsAction->setStatusTip(tr("Configure application preferences"));
+
+    m_exitAction->setText(tr("E&xit"));
+    m_exitAction->setStatusTip(tr("Exit the application"));
+
+    // Edit & tool actions
+    m_undoAction->setIconText(tr("Undo"));
+    m_undoAction->setStatusTip(tr("Undo the last operation"));
+
+    m_redoAction->setIconText(tr("Redo"));
+    m_redoAction->setStatusTip(tr("Redo the previously undone operation"));
+
+    m_panToolAction->setText(tr("&Pan"));
+    m_panToolAction->setIconText(tr("Pan"));
+    m_panToolAction->setStatusTip(tr("Drag to pan the canvas (or hold Space / Middle Mouse)"));
+
+    m_selectToolAction->setText(tr("&Select Region"));
+    m_selectToolAction->setIconText(tr("Select"));
+    m_selectToolAction->setStatusTip(
+        tr("Drag on the canvas to restrict filters and curves to a rectangular area (Esc or "
+           "Ctrl+D to clear)"));
+
+    m_invertSelectionAction->setText(tr("&Invert Selection"));
+    m_invertSelectionAction->setIconText(tr("Invert"));
+    m_invertSelectionAction->setStatusTip(
+        tr("Apply filters outside the selected region instead of inside"));
+
+    m_clearSelectionAction->setText(tr("C&lear Selection"));
+    m_clearSelectionAction->setIconText(tr("Clear"));
+    m_clearSelectionAction->setStatusTip(tr("Remove the active filter region selection"));
+
+    m_cropToolAction->setText(tr("&Crop"));
+    m_cropToolAction->setIconText(tr("Crop"));
+    m_cropToolAction->setStatusTip(
+        tr("Drag on the canvas to select a crop region (Enter to apply, Esc to cancel)"));
+
+    m_applyCropAction->setText(tr("Apply Crop"));
+    m_applyCropAction->setStatusTip(tr("Crop the image to the current selection"));
+
+    m_cancelCropAction->setText(tr("Cancel Crop"));
+    m_cancelCropAction->setStatusTip(tr("Clear the current crop selection"));
+
+    m_resizeAction->setText(tr("&Resize..."));
+    m_resizeAction->setIconText(tr("Resize"));
+    m_resizeAction->setStatusTip(tr("Resize image dimensions"));
+
+    m_rotateCcwAction->setText(tr("Rotate 90 deg &CCW"));
+    m_rotateCcwAction->setIconText(tr("Rot CCW"));
+    m_rotateCcwAction->setStatusTip(tr("Rotate image 90 degrees counter-clockwise"));
+
+    m_rotateCwAction->setText(tr("Rotate 90 deg C&W"));
+    m_rotateCwAction->setIconText(tr("Rot CW"));
+    m_rotateCwAction->setStatusTip(tr("Rotate image 90 degrees clockwise"));
+
+    m_flipHorizontalAction->setText(tr("Flip &Horizontal"));
+    m_flipHorizontalAction->setIconText(tr("Flip H"));
+    m_flipHorizontalAction->setStatusTip(tr("Flip image horizontally"));
+
+    m_flipVerticalAction->setText(tr("Flip &Vertical"));
+    m_flipVerticalAction->setIconText(tr("Flip V"));
+    m_flipVerticalAction->setStatusTip(tr("Flip image vertically"));
+
+    // View actions
+    m_zoomInAction->setText(tr("Zoom &In"));
+    m_zoomInAction->setIconText(tr("Zoom +"));
+    m_zoomInAction->setStatusTip(tr("Zoom in on the canvas"));
+
+    m_zoomOutAction->setText(tr("Zoom &Out"));
+    m_zoomOutAction->setIconText(tr("Zoom -"));
+    m_zoomOutAction->setStatusTip(tr("Zoom out of the canvas"));
+
+    m_actualSizeAction->setText(tr("&Actual Size (100%)"));
+    m_actualSizeAction->setStatusTip(tr("Display image at 100% scale"));
+
+    m_fitToWindowAction->setText(tr("&Fit to Window"));
+    m_fitToWindowAction->setIconText(tr("Fit"));
+    m_fitToWindowAction->setStatusTip(tr("Scale image to fit the viewport"));
+
+    m_compareAction->setText(tr("&Compare with Original"));
+    m_compareAction->setIconText(tr("Compare"));
+    m_compareAction->setStatusTip(
+        tr("Compare current image with the unmodified original (\\ to toggle)"));
+
+    m_centerCompareSplitAction->setText(tr("Center Split (50%)"));
+    m_centerCompareSplitAction->setStatusTip(
+        tr("Reset the split comparison divider to the center"));
+
+    m_resetLayoutAction->setText(tr("&Reset Layout"));
+    m_resetLayoutAction->setStatusTip(tr("Restore default toolbar and dock positions"));
+
+    // Filter navigation actions
+    m_curvesFilterAction->setText(tr("Color &Curves"));
+    m_curvesFilterAction->setStatusTip(tr("Open the Color Curves dock panel"));
+
+    m_chromaticAberrationAction->setText(tr("Chromatic &Aberration"));
+    m_chromaticAberrationAction->setStatusTip(tr("Open Chromatic Aberration settings"));
+
+    m_pixelSortingAction->setText(tr("&Pixel Sorting"));
+    m_pixelSortingAction->setStatusTip(tr("Open Pixel Sorting settings"));
+
+    m_grayscaleDitheringAction->setText(tr("&Grayscale && Dithering"));
+    m_grayscaleDitheringAction->setStatusTip(tr("Open Grayscale & Dithering settings"));
+
+    m_vhsEffectAction->setText(tr("&VHS Effect"));
+    m_vhsEffectAction->setStatusTip(tr("Open VHS Effect settings"));
+
+    // Help actions
+    m_aboutAction->setText(tr("&About ImageEditor"));
+    m_aboutAction->setStatusTip(tr("Show information about ImageEditor"));
+
+    // Contextual toolbar labels & combo boxes
+    m_cropAspectLabel->setText(tr(" Aspect: "));
+    m_cropAspectComboBox->setItemText(0, tr("Free"));
+    m_cropAspectComboBox->setItemText(1, tr("Original"));
+    m_cropAspectComboBox->setItemText(2, tr("1:1 (Square)"));
+
+    m_compareModeLabel->setText(tr(" Compare: "));
+    m_compareModeComboBox->setItemText(0, tr("Split View"));
+    m_compareModeComboBox->setItemText(1, tr("Original Only"));
+
+    updateSelectionInfoLabel();
+    if (m_canvas->hasCropSelection()) {
+        const QRect cropRect = m_canvas->cropRect();
+        m_cursorStatusLabel->setText(
+            tr("Crop: %1 x %2").arg(cropRect.width()).arg(cropRect.height()));
+    } else {
+        m_cursorStatusLabel->setText(tr("Pos: -"));
+    }
+
+    updateUiState();
+    updateWindowTitle();
+    updateDocumentInfo();
+}
+
+void MainWindow::applyLanguage(AppSettings::Language language) {
+    if (m_translatorsInstalled) {
+        QCoreApplication::removeTranslator(&m_appTranslator);
+        QCoreApplication::removeTranslator(&m_qtTranslator);
+        m_translatorsInstalled = false;
+    }
+
+    if (language == AppSettings::Language::Russian) {
+        if (m_appTranslator.load(QStringLiteral(":/i18n/ImageEditor_ru.qm"))) {
+            QCoreApplication::installTranslator(&m_appTranslator);
+        }
+
+        const QString deployedTranslationsDir =
+            QDir(QCoreApplication::applicationDirPath()).filePath(QStringLiteral("translations"));
+        const QString systemTranslationsDir = QLibraryInfo::path(QLibraryInfo::TranslationsPath);
+
+        if (m_qtTranslator.load(QStringLiteral("qt_ru"), deployedTranslationsDir) ||
+            m_qtTranslator.load(QStringLiteral("qtbase_ru"), deployedTranslationsDir) ||
+            m_qtTranslator.load(QStringLiteral("qtbase_ru"), systemTranslationsDir)) {
+            QCoreApplication::installTranslator(&m_qtTranslator);
+        }
+
+        m_translatorsInstalled = true;
+    }
 }
 
 void MainWindow::openImage() {
@@ -575,8 +725,8 @@ void MainWindow::openImage() {
         m_document.filePath().isEmpty() ? QString() : QFileInfo(m_document.filePath()).absolutePath();
 
     const QString filePath = QFileDialog::getOpenFileName(
-        this, QStringLiteral("Open Image"), initialDirectory,
-        QStringLiteral("Images (*.png *.jpg *.jpeg *.bmp *.webp);;All Files (*)"));
+        this, tr("Open Image"), initialDirectory,
+        tr("Images (*.png *.jpg *.jpeg *.bmp *.webp);;All Files (*)"));
 
     if (filePath.isEmpty()) {
         return;
@@ -591,8 +741,8 @@ bool MainWindow::openImageFile(const QString& filePath) {
     }
 
     if (!m_document.loadFromFile(filePath)) {
-        QMessageBox::warning(this, QStringLiteral("Open Failed"),
-                             QStringLiteral("Could not load the selected image:\n%1").arg(filePath));
+        QMessageBox::warning(this, tr("Open Failed"),
+                             tr("Could not load the selected image:\n%1").arg(filePath));
         return false;
     }
 
@@ -616,7 +766,7 @@ bool MainWindow::openImageFile(const QString& filePath) {
     updateDocumentInfo();
     refreshCurvesHistograms();
 
-    statusBar()->showMessage(QStringLiteral("Loaded: %1").arg(filePath), 5000);
+    statusBar()->showMessage(tr("Loaded: %1").arg(filePath), 5000);
     return true;
 }
 
@@ -630,16 +780,15 @@ bool MainWindow::saveImage() {
     }
 
     if (!m_document.save(m_settings.exportQuality)) {
-        QMessageBox::warning(this, QStringLiteral("Save Failed"),
-                             QStringLiteral("Could not save the image to:\n%1")
-                                 .arg(m_document.filePath()));
+        QMessageBox::warning(this, tr("Save Failed"),
+                             tr("Could not save the image to:\n%1").arg(m_document.filePath()));
         return false;
     }
 
     updateUiState();
     updateWindowTitle();
     updateDocumentInfo();
-    statusBar()->showMessage(QStringLiteral("Saved: %1").arg(m_document.filePath()), 5000);
+    statusBar()->showMessage(tr("Saved: %1").arg(m_document.filePath()), 5000);
     return true;
 }
 
@@ -649,24 +798,23 @@ bool MainWindow::saveImageAs() {
     }
 
     const QString filePath = QFileDialog::getSaveFileName(
-        this, QStringLiteral("Save Image As"), m_document.filePath(),
-        QStringLiteral("PNG (*.png);;JPEG (*.jpg *.jpeg);;BMP (*.bmp);;WebP (*.webp);;All Files "
-                       "(*)"));
+        this, tr("Save Image As"), m_document.filePath(),
+        tr("PNG (*.png);;JPEG (*.jpg *.jpeg);;BMP (*.bmp);;WebP (*.webp);;All Files (*)"));
 
     if (filePath.isEmpty()) {
         return false;
     }
 
     if (!m_document.saveToFile(filePath, m_settings.exportQuality)) {
-        QMessageBox::warning(this, QStringLiteral("Save Failed"),
-                             QStringLiteral("Could not save the image to:\n%1").arg(filePath));
+        QMessageBox::warning(this, tr("Save Failed"),
+                             tr("Could not save the image to:\n%1").arg(filePath));
         return false;
     }
 
     updateUiState();
     updateWindowTitle();
     updateDocumentInfo();
-    statusBar()->showMessage(QStringLiteral("Saved: %1").arg(filePath), 5000);
+    statusBar()->showMessage(tr("Saved: %1").arg(filePath), 5000);
     return true;
 }
 
@@ -693,8 +841,8 @@ void MainWindow::closeImage() {
     updateWindowTitle();
     updateDocumentInfo();
     refreshCurvesHistograms();
-    m_cursorStatusLabel->setText(QStringLiteral("Pos: -"));
-    statusBar()->showMessage(QStringLiteral("Image closed"), 3000);
+    m_cursorStatusLabel->setText(tr("Pos: -"));
+    statusBar()->showMessage(tr("Image closed"), 3000);
 }
 
 void MainWindow::undoEdit() {
@@ -713,7 +861,7 @@ void MainWindow::undoEdit() {
     updateWindowTitle();
     updateDocumentInfo();
     refreshCurvesHistograms();
-    statusBar()->showMessage(QStringLiteral("Undid: %1").arg(actionName), 3000);
+    statusBar()->showMessage(tr("Undid: %1").arg(actionName), 3000);
 }
 
 void MainWindow::redoEdit() {
@@ -732,7 +880,7 @@ void MainWindow::redoEdit() {
     updateWindowTitle();
     updateDocumentInfo();
     refreshCurvesHistograms();
-    statusBar()->showMessage(QStringLiteral("Redid: %1").arg(actionName), 3000);
+    statusBar()->showMessage(tr("Redid: %1").arg(actionName), 3000);
 }
 
 void MainWindow::resizeImage() {
@@ -752,7 +900,7 @@ void MainWindow::resizeImage() {
 
     const QImage resized =
         ImageTransform::resize(m_document.image(), targetSize, dialog.transformationMode());
-    commitImageEdit(resized, QStringLiteral("Resize"));
+    commitImageEdit(resized, tr("Resize"));
 }
 
 void MainWindow::rotateImageCCW() {
@@ -760,8 +908,7 @@ void MainWindow::rotateImageCCW() {
         return;
     }
 
-    commitImageEdit(ImageTransform::rotate90CCW(m_document.image()),
-                    QStringLiteral("Rotate 90 deg CCW"));
+    commitImageEdit(ImageTransform::rotate90CCW(m_document.image()), tr("Rotate 90 deg CCW"));
 }
 
 void MainWindow::rotateImageCW() {
@@ -769,8 +916,7 @@ void MainWindow::rotateImageCW() {
         return;
     }
 
-    commitImageEdit(ImageTransform::rotate90CW(m_document.image()),
-                    QStringLiteral("Rotate 90 deg CW"));
+    commitImageEdit(ImageTransform::rotate90CW(m_document.image()), tr("Rotate 90 deg CW"));
 }
 
 void MainWindow::flipImageHorizontal() {
@@ -778,8 +924,7 @@ void MainWindow::flipImageHorizontal() {
         return;
     }
 
-    commitImageEdit(ImageTransform::flipHorizontal(m_document.image()),
-                    QStringLiteral("Flip Horizontal"));
+    commitImageEdit(ImageTransform::flipHorizontal(m_document.image()), tr("Flip Horizontal"));
 }
 
 void MainWindow::flipImageVertical() {
@@ -787,8 +932,7 @@ void MainWindow::flipImageVertical() {
         return;
     }
 
-    commitImageEdit(ImageTransform::flipVertical(m_document.image()),
-                    QStringLiteral("Flip Vertical"));
+    commitImageEdit(ImageTransform::flipVertical(m_document.image()), tr("Flip Vertical"));
 }
 
 void MainWindow::applyCrop(const QRect& cropRect) {
@@ -803,7 +947,7 @@ void MainWindow::applyCrop(const QRect& cropRect) {
 
     m_panToolAction->setChecked(true);
     m_canvas->setToolMode(ImageCanvas::ToolMode::Pan);
-    commitImageEdit(cropped, QStringLiteral("Crop"));
+    commitImageEdit(cropped, tr("Crop"));
     m_canvas->fitToWindow();
 }
 
@@ -819,14 +963,13 @@ void MainWindow::onToolModeChanged() {
         m_canvas->setToolMode(ImageCanvas::ToolMode::Crop);
         m_canvas->setCropAspectRatio(resolveCropAspectRatio(m_cropAspectComboBox->currentIndex()));
         statusBar()->showMessage(
-            QStringLiteral("Crop mode: drag to select area, Enter or double-click to apply, Esc to "
-                           "cancel"),
+            tr("Crop mode: drag to select area, Enter or double-click to apply, Esc to cancel"),
             5000);
     } else if (selectActive) {
         m_canvas->setToolMode(ImageCanvas::ToolMode::Select);
         statusBar()->showMessage(
-            QStringLiteral("Select mode: drag to limit filters and curves to a region (Esc or "
-                           "Ctrl+D to clear)"),
+            tr("Select mode: drag to limit filters and curves to a region (Esc or Ctrl+D to "
+               "clear)"),
             5000);
     } else {
         m_canvas->setToolMode(ImageCanvas::ToolMode::Pan);
@@ -850,9 +993,9 @@ void MainWindow::onCropSelectionChanged(const QRect& cropRect) {
 
     if (hasSelection) {
         m_cursorStatusLabel->setText(
-            QStringLiteral("Crop: %1 x %2").arg(cropRect.width()).arg(cropRect.height()));
+            tr("Crop: %1 x %2").arg(cropRect.width()).arg(cropRect.height()));
     } else {
-        m_cursorStatusLabel->setText(QStringLiteral("Pos: -"));
+        m_cursorStatusLabel->setText(tr("Pos: -"));
     }
 }
 
@@ -864,16 +1007,7 @@ void MainWindow::onFilterSelectionChanged(const QRect& selectionRect, bool inver
         m_invertSelectionAction->setChecked(hasSelection && inverted);
     }
 
-    if (hasSelection) {
-        const QString suffix = inverted ? QStringLiteral(" (Inverted)") : QString();
-        m_selectionInfoLabel->setText(QStringLiteral(" Region: %1 x %2%3 ")
-                                          .arg(selectionRect.width())
-                                          .arg(selectionRect.height())
-                                          .arg(suffix));
-    } else {
-        m_selectionInfoLabel->setText(QStringLiteral(" Drag to select filter region "));
-    }
-
+    updateSelectionInfoLabel();
     updateUiState();
 
     if (m_activePreviewSource != PreviewSource::None) {
@@ -885,15 +1019,14 @@ void MainWindow::onCursorImagePositionChanged(const QPoint& imagePos, bool insid
     if (m_canvas->hasCropSelection()) {
         const QRect cropRect = m_canvas->cropRect();
         m_cursorStatusLabel->setText(
-            QStringLiteral("Crop: %1 x %2").arg(cropRect.width()).arg(cropRect.height()));
+            tr("Crop: %1 x %2").arg(cropRect.width()).arg(cropRect.height()));
         return;
     }
 
     if (insideImage) {
-        m_cursorStatusLabel->setText(
-            QStringLiteral("Pos: %1, %2").arg(imagePos.x()).arg(imagePos.y()));
+        m_cursorStatusLabel->setText(tr("Pos: %1, %2").arg(imagePos.x()).arg(imagePos.y()));
     } else {
-        m_cursorStatusLabel->setText(QStringLiteral("Pos: -"));
+        m_cursorStatusLabel->setText(tr("Pos: -"));
     }
 }
 
@@ -911,12 +1044,11 @@ void MainWindow::onCompareToggled(bool enabled) {
         if (m_canvas->compareMode() == ImageCanvas::CompareMode::SplitView &&
             m_canvas->canUseSplitCompare()) {
             statusBar()->showMessage(
-                QStringLiteral("Compare mode: drag the divider to compare Original and Result "
-                               "(\\ to toggle)"),
+                tr("Compare mode: drag the divider to compare Original and Result (\\ to toggle)"),
                 5000);
         } else {
             statusBar()->showMessage(
-                QStringLiteral("Showing unmodified original image (\\ to return to result)"), 5000);
+                tr("Showing unmodified original image (\\ to return to result)"), 5000);
         }
     }
 }
@@ -951,7 +1083,7 @@ void MainWindow::onCurvesApplyRequested(const CurvesProcessor::CurvesLuts& luts)
         result = operation(m_document.image());
     }
 
-    commitImageEdit(result, QStringLiteral("Color Curves"));
+    commitImageEdit(result, tr("Color Curves"));
 }
 
 void MainWindow::onEffectsPreviewChanged() {
@@ -1019,23 +1151,28 @@ void MainWindow::showSettingsDialog() {
         return;
     }
 
+    const AppSettings::Language previousLanguage = m_settings.language;
     m_settings = dialog.settings();
     AppSettings::save(m_settings);
+
+    if (m_settings.language != previousLanguage) {
+        applyLanguage(m_settings.language);
+    }
+
     applySettings(false);
-    statusBar()->showMessage(QStringLiteral("Settings saved"), 3000);
+    statusBar()->showMessage(tr("Settings saved"), 3000);
 }
 
 void MainWindow::showAboutDialog() {
-    const QString aboutText = QStringLiteral(
-                                  "<h3>ImageEditor %1</h3>"
-                                  "<p>Desktop application for procedural and algorithmic image "
-                                  "processing (Color Curves, Chromatic Aberration, Pixel Sorting, "
-                                  "Grayscale &amp; Dithering, VHS Effect).</p>"
-                                  "<p>Built with C++17 and Qt %2.</p>")
-                                  .arg(QCoreApplication::applicationVersion(),
-                                       QStringLiteral(QT_VERSION_STR));
+    const QString aboutText =
+        tr("<h3>ImageEditor %1</h3>"
+           "<p>Desktop application for procedural and algorithmic image processing "
+           "(Color Curves, Chromatic Aberration, Pixel Sorting, Grayscale &amp; Dithering, "
+           "VHS Effect).</p>"
+           "<p>Built with C++17 and Qt %2.</p>")
+            .arg(QCoreApplication::applicationVersion(), QStringLiteral(QT_VERSION_STR));
 
-    QMessageBox::about(this, QStringLiteral("About ImageEditor"), aboutText);
+    QMessageBox::about(this, tr("About ImageEditor"), aboutText);
 }
 
 void MainWindow::resetWindowLayout() {
@@ -1043,7 +1180,7 @@ void MainWindow::resetWindowLayout() {
         restoreState(m_defaultWindowState);
     }
     updateUiState();
-    statusBar()->showMessage(QStringLiteral("Layout restored to default"), 3000);
+    statusBar()->showMessage(tr("Layout restored to default"), 3000);
 }
 
 void MainWindow::openEffectPanel(EffectsPanel::EffectType effect) {
@@ -1071,7 +1208,7 @@ void MainWindow::commitImageEdit(const QImage& editedImage, const QString& descr
     updateWindowTitle();
     updateDocumentInfo();
     refreshCurvesHistograms();
-    statusBar()->showMessage(QStringLiteral("Applied: %1").arg(description), 3000);
+    statusBar()->showMessage(tr("Applied: %1").arg(description), 3000);
 }
 
 ImageProcessor::FilterOperation MainWindow::wrapOperationWithSelection(
@@ -1212,8 +1349,8 @@ bool MainWindow::maybeSave() {
     }
 
     const QMessageBox::StandardButton choice = QMessageBox::warning(
-        this, QStringLiteral("Unsaved Changes"),
-        QStringLiteral("The current image has unsaved changes.\nDo you want to save them?"),
+        this, tr("Unsaved Changes"),
+        tr("The current image has unsaved changes.\nDo you want to save them?"),
         QMessageBox::Save | QMessageBox::Discard | QMessageBox::Cancel, QMessageBox::Save);
 
     if (choice == QMessageBox::Save) {
@@ -1238,10 +1375,8 @@ void MainWindow::updateUiState() {
     const bool canRedo = m_document.canRedo();
     m_undoAction->setEnabled(canUndo);
     m_redoAction->setEnabled(canRedo);
-    m_undoAction->setText(canUndo ? QStringLiteral("&Undo %1").arg(m_document.undoText())
-                                  : QStringLiteral("&Undo"));
-    m_redoAction->setText(canRedo ? QStringLiteral("&Redo %1").arg(m_document.redoText())
-                                  : QStringLiteral("&Redo"));
+    m_undoAction->setText(canUndo ? tr("&Undo %1").arg(m_document.undoText()) : tr("&Undo"));
+    m_redoAction->setText(canRedo ? tr("&Redo %1").arg(m_document.redoText()) : tr("&Redo"));
 
     // Basic tools & navigation (Step 2) + Filter region selection.
     m_panToolAction->setEnabled(hasImage);
@@ -1288,7 +1423,7 @@ void MainWindow::updateWindowTitle() {
     }
 
     const QString fileName = m_document.filePath().isEmpty()
-                                 ? QStringLiteral("Untitled")
+                                 ? tr("Untitled")
                                  : QFileInfo(m_document.filePath()).fileName();
     const QString modifiedMarker = m_document.isModified() ? QStringLiteral("*") : QString();
     setWindowTitle(QStringLiteral("%1%2 - %3").arg(fileName, modifiedMarker, appName));
@@ -1297,8 +1432,8 @@ void MainWindow::updateWindowTitle() {
 void MainWindow::updateDocumentInfo() {
     if (m_document.isEmpty()) {
         m_infoPanel->clearInfo();
-        m_resolutionStatusLabel->setText(QStringLiteral("Resolution: -"));
-        m_zoomStatusLabel->setText(QStringLiteral("Zoom: -"));
+        m_resolutionStatusLabel->setText(tr("Resolution: -"));
+        m_zoomStatusLabel->setText(tr("Zoom: -"));
         m_zoomToolBarLabel->setText(QStringLiteral(" - "));
         return;
     }
@@ -1308,21 +1443,34 @@ void MainWindow::updateDocumentInfo() {
 
     m_infoPanel->updateInfo(image, m_document.filePath(), zoomFactor);
     m_resolutionStatusLabel->setText(
-        QStringLiteral("Resolution: %1 x %2").arg(image.width()).arg(image.height()));
+        tr("Resolution: %1 x %2").arg(image.width()).arg(image.height()));
     updateZoomIndicators(zoomFactor);
 }
 
 void MainWindow::updateZoomIndicators(double zoomFactor) {
     if (m_document.isEmpty()) {
-        m_zoomStatusLabel->setText(QStringLiteral("Zoom: -"));
+        m_zoomStatusLabel->setText(tr("Zoom: -"));
         m_zoomToolBarLabel->setText(QStringLiteral(" - "));
         return;
     }
 
     const int zoomPercent = static_cast<int>(std::lround(zoomFactor * 100.0));
     m_infoPanel->setZoomFactor(zoomFactor);
-    m_zoomStatusLabel->setText(QStringLiteral("Zoom: %1%").arg(zoomPercent));
+    m_zoomStatusLabel->setText(tr("Zoom: %1%").arg(zoomPercent));
     m_zoomToolBarLabel->setText(QStringLiteral(" %1% ").arg(zoomPercent));
+}
+
+void MainWindow::updateSelectionInfoLabel() {
+    if (m_canvas && m_canvas->hasFilterSelection()) {
+        const QRect selectionRect = m_canvas->filterSelectionRect();
+        const QString suffix = m_canvas->isFilterSelectionInverted() ? tr(" (Inverted)") : QString();
+        m_selectionInfoLabel->setText(tr(" Region: %1 x %2%3 ")
+                                          .arg(selectionRect.width())
+                                          .arg(selectionRect.height())
+                                          .arg(suffix));
+    } else {
+        m_selectionInfoLabel->setText(tr(" Drag to select filter region "));
+    }
 }
 
 double MainWindow::resolveCropAspectRatio(int presetIndex) const {

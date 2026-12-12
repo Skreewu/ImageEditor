@@ -2,9 +2,11 @@
 
 #include <QCheckBox>
 #include <QComboBox>
+#include <QEvent>
 #include <QFormLayout>
 #include <QGroupBox>
 #include <QHBoxLayout>
+#include <QLabel>
 #include <QSignalBlocker>
 #include <QSlider>
 #include <QSpinBox>
@@ -17,31 +19,34 @@ DitheringWidget::DitheringWidget(QWidget* parent) : QWidget(parent) {
 
     const DitheringFilter::Parameters defaults;
 
-    auto* optionsGroup = new QGroupBox(QStringLiteral("Grayscale & Dithering"), this);
-    auto* formLayout = new QFormLayout(optionsGroup);
+    m_optionsGroup = new QGroupBox(this);
+    auto* formLayout = new QFormLayout(m_optionsGroup);
     formLayout->setContentsMargins(8, 6, 8, 6);
     formLayout->setSpacing(6);
 
-    m_algorithmComboBox = new QComboBox(optionsGroup);
-    m_algorithmComboBox->addItem(QStringLiteral("Floyd-Steinberg (Error Diffusion)"),
+    m_modeLabel = new QLabel(m_optionsGroup);
+    m_algorithmComboBox = new QComboBox(m_optionsGroup);
+    m_algorithmComboBox->addItem(QString(),
                                  static_cast<int>(DitheringFilter::Algorithm::FloydSteinberg));
-    m_algorithmComboBox->addItem(QStringLiteral("Atkinson (Retro Mac)"),
+    m_algorithmComboBox->addItem(QString(),
                                  static_cast<int>(DitheringFilter::Algorithm::Atkinson));
-    m_algorithmComboBox->addItem(QStringLiteral("Grayscale Only"),
+    m_algorithmComboBox->addItem(QString(),
                                  static_cast<int>(DitheringFilter::Algorithm::GrayscaleOnly));
-    formLayout->addRow(QStringLiteral("Mode:"), m_algorithmComboBox);
+    formLayout->addRow(m_modeLabel, m_algorithmComboBox);
 
-    auto addSliderRow = [&](const QString& label, int minValue, int maxValue, int initialValue,
+    auto addSliderRow = [&](QLabel*& label, int minValue, int maxValue, int initialValue,
                             const QString& suffix, QSlider*& slider, QSpinBox*& spinBox) {
         auto* row = new QHBoxLayout();
         row->setContentsMargins(0, 0, 0, 0);
         row->setSpacing(6);
 
-        slider = new QSlider(Qt::Horizontal, optionsGroup);
+        label = new QLabel(m_optionsGroup);
+
+        slider = new QSlider(Qt::Horizontal, m_optionsGroup);
         slider->setRange(minValue, maxValue);
         slider->setValue(initialValue);
 
-        spinBox = new QSpinBox(optionsGroup);
+        spinBox = new QSpinBox(m_optionsGroup);
         spinBox->setRange(minValue, maxValue);
         spinBox->setValue(initialValue);
         if (!suffix.isEmpty()) {
@@ -71,12 +76,12 @@ DitheringWidget::DitheringWidget(QWidget* parent) : QWidget(parent) {
         formLayout->addRow(label, row);
     };
 
-    addSliderRow(QStringLiteral("Levels:"), kMinLevels, kMaxLevels, defaults.levels, QString(),
-                 m_levelsSlider, m_levelsSpinBox);
-    addSliderRow(QStringLiteral("Strength:"), kMinStrength, kMaxStrength, defaults.strength,
+    addSliderRow(m_levelsLabel, kMinLevels, kMaxLevels, defaults.levels, QString(), m_levelsSlider,
+                 m_levelsSpinBox);
+    addSliderRow(m_strengthLabel, kMinStrength, kMaxStrength, defaults.strength,
                  QStringLiteral(" %"), m_strengthSlider, m_strengthSpinBox);
 
-    m_serpentineCheckBox = new QCheckBox(QStringLiteral("Serpentine Scan"), optionsGroup);
+    m_serpentineCheckBox = new QCheckBox(m_optionsGroup);
     m_serpentineCheckBox->setChecked(defaults.serpentine);
     formLayout->addRow(QString(), m_serpentineCheckBox);
 
@@ -87,9 +92,10 @@ DitheringWidget::DitheringWidget(QWidget* parent) : QWidget(parent) {
             });
     connect(m_serpentineCheckBox, &QCheckBox::toggled, this, [this]() { notifyChanged(); });
 
-    rootLayout->addWidget(optionsGroup);
+    rootLayout->addWidget(m_optionsGroup);
     rootLayout->addStretch(1);
 
+    retranslateUi();
     updateDiffusionControlsState();
 }
 
@@ -125,6 +131,24 @@ void DitheringWidget::resetSilently() {
     updateDiffusionControlsState();
 
     m_suppressSignals = false;
+}
+
+void DitheringWidget::changeEvent(QEvent* event) {
+    if (event->type() == QEvent::LanguageChange) {
+        retranslateUi();
+    }
+    QWidget::changeEvent(event);
+}
+
+void DitheringWidget::retranslateUi() {
+    m_optionsGroup->setTitle(tr("Grayscale & Dithering"));
+    m_modeLabel->setText(tr("Mode:"));
+    m_algorithmComboBox->setItemText(0, tr("Floyd-Steinberg (Error Diffusion)"));
+    m_algorithmComboBox->setItemText(1, tr("Atkinson (Retro Mac)"));
+    m_algorithmComboBox->setItemText(2, tr("Grayscale Only"));
+    m_levelsLabel->setText(tr("Levels:"));
+    m_strengthLabel->setText(tr("Strength:"));
+    m_serpentineCheckBox->setText(tr("Serpentine Scan"));
 }
 
 void DitheringWidget::updateDiffusionControlsState() {

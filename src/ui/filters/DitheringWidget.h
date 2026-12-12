@@ -6,6 +6,9 @@
 
 class QCheckBox;
 class QComboBox;
+class QEvent;
+class QGroupBox;
+class QLabel;
 class QSlider;
 class QSpinBox;
 
@@ -37,7 +40,14 @@ signals:
     /// @brief Emitted whenever any dithering parameter changes.
     void parametersChanged();
 
+protected:
+    /// @brief Retranslates labels and combo items when the application language changes.
+    void changeEvent(QEvent* event) override;
+
 private:
+    /// @brief Updates all translatable labels, group title, and combo items.
+    void retranslateUi();
+
     /// @brief Updates enabled states of error-diffusion controls based on selected algorithm.
     void updateDiffusionControlsState();
 
@@ -45,6 +55,10 @@ private:
     void notifyChanged();
 
     bool m_suppressSignals = false;
+    QGroupBox* m_optionsGroup = nullptr;
+    QLabel* m_modeLabel = nullptr;
+    QLabel* m_levelsLabel = nullptr;
+    QLabel* m_strengthLabel = nullptr;
     QComboBox* m_algorithmComboBox = nullptr;
     QSlider* m_levelsSlider = nullptr;
     QSpinBox* m_levelsSpinBox = nullptr;

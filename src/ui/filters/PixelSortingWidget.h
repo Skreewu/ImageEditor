@@ -5,6 +5,9 @@
 #include <QWidget>
 
 class QComboBox;
+class QEvent;
+class QGroupBox;
+class QLabel;
 class QSlider;
 class QSpinBox;
 
@@ -34,7 +37,14 @@ signals:
     /// @brief Emitted whenever any threshold or sorting option changes.
     void parametersChanged();
 
+protected:
+    /// @brief Retranslates labels and combo items when the application language changes.
+    void changeEvent(QEvent* event) override;
+
 private:
+    /// @brief Updates all translatable labels, group titles, and combo items.
+    void retranslateUi();
+
     /// @brief Keeps high threshold >= low threshold and notifies listeners.
     void onLowThresholdChanged(int value);
 
@@ -45,6 +55,13 @@ private:
     void notifyChanged();
 
     bool m_suppressSignals = false;
+    QGroupBox* m_thresholdGroup = nullptr;
+    QLabel* m_lowThresholdLabel = nullptr;
+    QLabel* m_highThresholdLabel = nullptr;
+    QGroupBox* m_optionsGroup = nullptr;
+    QLabel* m_directionLabel = nullptr;
+    QLabel* m_sortOrderLabel = nullptr;
+    QLabel* m_sortMetricLabel = nullptr;
     QSlider* m_lowThresholdSlider = nullptr;
     QSpinBox* m_lowThresholdSpinBox = nullptr;
     QSlider* m_highThresholdSlider = nullptr;

@@ -11,6 +11,7 @@
 
 #include <QCheckBox>
 #include <QComboBox>
+#include <QEvent>
 #include <QFrame>
 #include <QHBoxLayout>
 #include <QLabel>
@@ -24,14 +25,14 @@ EffectsPanel::EffectsPanel(QWidget* parent) : QWidget(parent) {
     rootLayout->setContentsMargins(8, 8, 8, 8);
     rootLayout->setSpacing(8);
 
-    auto* selectorLabel = new QLabel(QStringLiteral("Effect:"), this);
-    rootLayout->addWidget(selectorLabel);
+    m_selectorLabel = new QLabel(this);
+    rootLayout->addWidget(m_selectorLabel);
 
     m_effectSelector = new QComboBox(this);
-    m_effectSelector->addItem(QStringLiteral("Chromatic Aberration"));
-    m_effectSelector->addItem(QStringLiteral("Pixel Sorting"));
-    m_effectSelector->addItem(QStringLiteral("Grayscale & Dithering"));
-    m_effectSelector->addItem(QStringLiteral("VHS Effect"));
+    m_effectSelector->addItem(QString());
+    m_effectSelector->addItem(QString());
+    m_effectSelector->addItem(QString());
+    m_effectSelector->addItem(QString());
     rootLayout->addWidget(m_effectSelector);
 
     m_pagesStack = new QStackedWidget(this);
@@ -79,19 +80,21 @@ EffectsPanel::EffectsPanel(QWidget* parent) : QWidget(parent) {
     scrollArea->setWidget(m_pagesStack);
     rootLayout->addWidget(scrollArea, 1);
 
-    m_livePreviewCheckBox = new QCheckBox(QStringLiteral("Live Preview"), this);
+    m_livePreviewCheckBox = new QCheckBox(this);
     m_livePreviewCheckBox->setChecked(true);
     rootLayout->addWidget(m_livePreviewCheckBox);
 
     auto* buttonLayout = new QHBoxLayout();
     buttonLayout->setSpacing(6);
 
-    m_resetButton = new QPushButton(QStringLiteral("Reset"), this);
-    m_applyButton = new QPushButton(QStringLiteral("Apply"), this);
+    m_resetButton = new QPushButton(this);
+    m_applyButton = new QPushButton(this);
 
     buttonLayout->addWidget(m_resetButton);
     buttonLayout->addWidget(m_applyButton);
     rootLayout->addLayout(buttonLayout);
+
+    retranslateUi();
 
     connect(m_effectSelector, QOverload<int>::of(&QComboBox::currentIndexChanged), this,
             [this](int index) {
@@ -235,6 +238,24 @@ void EffectsPanel::setControlsEnabled(bool enabled) {
     m_effectSelector->setEnabled(enabled);
     m_pagesStack->setEnabled(enabled);
     updateButtonStates();
+}
+
+void EffectsPanel::changeEvent(QEvent* event) {
+    if (event->type() == QEvent::LanguageChange) {
+        retranslateUi();
+    }
+    QWidget::changeEvent(event);
+}
+
+void EffectsPanel::retranslateUi() {
+    m_selectorLabel->setText(tr("Effect:"));
+    m_effectSelector->setItemText(0, tr("Chromatic Aberration"));
+    m_effectSelector->setItemText(1, tr("Pixel Sorting"));
+    m_effectSelector->setItemText(2, tr("Grayscale & Dithering"));
+    m_effectSelector->setItemText(3, tr("VHS Effect"));
+    m_livePreviewCheckBox->setText(tr("Live Preview"));
+    m_resetButton->setText(tr("Reset"));
+    m_applyButton->setText(tr("Apply"));
 }
 
 bool EffectsPanel::canResetCurrentEffect() const {

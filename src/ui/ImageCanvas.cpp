@@ -260,7 +260,7 @@ void ImageCanvas::paintEvent(QPaintEvent* event) {
 
     if (m_image.isNull()) {
         painter.drawText(rect(), Qt::AlignCenter,
-                         QStringLiteral("No image loaded\nUse File -> Open or drop an image here"));
+                         tr("No image loaded\nUse File -> Open or drop an image here"));
         return;
     }
 
@@ -546,6 +546,13 @@ void ImageCanvas::leaveEvent(QEvent* event) {
     QWidget::leaveEvent(event);
 }
 
+void ImageCanvas::changeEvent(QEvent* event) {
+    if (event->type() == QEvent::LanguageChange) {
+        update();
+    }
+    QWidget::changeEvent(event);
+}
+
 QBrush ImageCanvas::createCheckerboardBrush() {
     constexpr int kTileSize = 16;
     constexpr int kHalfTile = kTileSize / 2;
@@ -701,8 +708,8 @@ void ImageCanvas::paintCompareOverlay(QPainter& painter, const QRectF& imageWidg
     if (!splitActive) {
         const QString badgeText =
             m_compareImage.size() == m_image.size()
-                ? QStringLiteral("Original")
-                : QStringLiteral("Original (%1 x %2)")
+                ? tr("Original")
+                : tr("Original (%1 x %2)")
                       .arg(m_compareImage.width())
                       .arg(m_compareImage.height());
         paintBadge(painter, QPointF(12.0, 12.0), badgeText);
@@ -736,10 +743,10 @@ void ImageCanvas::paintCompareOverlay(QPainter& painter, const QRectF& imageWidg
     painter.drawLine(QPointF(splitX + 6.0, centerY), QPointF(splitX + 3.0, centerY + 3.0));
 
     // Corner badges anchored to the viewport so they remain readable at any zoom level.
-    paintBadge(painter, QPointF(12.0, 12.0), QStringLiteral("Original"));
+    paintBadge(painter, QPointF(12.0, 12.0), tr("Original"));
 
     const QFontMetrics metrics(painter.font());
-    const QString resultLabel = QStringLiteral("Result");
+    const QString resultLabel = tr("Result");
     const double resultBadgeWidth = static_cast<double>(metrics.horizontalAdvance(resultLabel)) + 16.0;
     paintBadge(painter, QPointF(static_cast<double>(width()) - resultBadgeWidth - 12.0, 12.0),
                resultLabel);

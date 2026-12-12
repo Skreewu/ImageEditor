@@ -12,6 +12,8 @@ class PixelSortingWidget;
 class VhsWidget;
 class QCheckBox;
 class QComboBox;
+class QEvent;
+class QLabel;
 class QPushButton;
 class QStackedWidget;
 
@@ -72,7 +74,14 @@ signals:
     /// @brief Emitted when the user clicks Apply to commit the active filter.
     void applyRequested();
 
+protected:
+    /// @brief Retranslates labels and buttons when the application language changes.
+    void changeEvent(QEvent* event) override;
+
 private:
+    /// @brief Updates all translatable labels, combo items, and buttons for the active language.
+    void retranslateUi();
+
     /// @brief Returns whether the active effect parameters differ from their default values.
     bool canResetCurrentEffect() const;
 
@@ -82,6 +91,7 @@ private:
     bool m_documentLoaded = false;
     bool m_suppressSignals = false;
 
+    QLabel* m_selectorLabel = nullptr;
     QComboBox* m_effectSelector = nullptr;
     QStackedWidget* m_pagesStack = nullptr;
     ChromaticAberrationWidget* m_chromaticWidget = nullptr;
