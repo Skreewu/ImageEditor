@@ -1,5 +1,9 @@
 #include "core/ImageDocument.h"
 
+#include <QFileInfo>
+
+#include <algorithm>
+
 bool ImageDocument::loadFromFile(const QString& filePath) {
     QImage loaded(filePath);
     if (loaded.isNull()) {
@@ -12,20 +16,26 @@ bool ImageDocument::loadFromFile(const QString& filePath) {
     return true;
 }
 
-bool ImageDocument::save() {
+bool ImageDocument::save(int quality) {
     if (m_filePath.isEmpty()) {
         return false;
     }
 
-    return saveToFile(m_filePath);
+    return saveToFile(m_filePath, quality);
 }
 
-bool ImageDocument::saveToFile(const QString& filePath) {
+bool ImageDocument::saveToFile(const QString& filePath, int quality) {
     if (isEmpty() || filePath.isEmpty()) {
         return false;
     }
 
-    if (!image().save(filePath)) {
+    const QString extension = QFileInfo(filePath).suffix().toLower();
+    const bool isLossyFormat = extension == QStringLiteral("jpg") ||
+                               extension == QStringLiteral("jpeg") ||
+                               extension == QStringLiteral("webp");
+    const int effectiveQuality = (isLossyFormat && quality >= 0) ? std::clamp(quality, 1, 100) : -1;
+
+    if (!image().save(filePath, nullptr, effectiveQuality)) {
         return false;
     }
 

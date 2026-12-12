@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/AppSettings.h"
 #include "core/ImageDocument.h"
 #include "core/ImageProcessor.h"
 #include "core/RegionMask.h"
@@ -121,7 +122,7 @@ private slots:
     /// @brief Updates the Color Curves panel with freshly computed background histograms.
     void onHistogramsFinished();
 
-    /// @brief Displays a placeholder dialog for application settings (Step 5).
+    /// @brief Opens the application Settings dialog and applies any saved changes.
     void showSettingsDialog();
 
     /// @brief Displays the About ImageEditor dialog.
@@ -201,12 +202,16 @@ private:
     /// @brief Computes the numeric aspect ratio for the currently selected crop preset.
     double resolveCropAspectRatio(int presetIndex) const;
 
+    /// @brief Applies m_settings across document history, canvas behavior, and panels.
+    void applySettings(bool isStartup);
+
     /// @brief Restores window geometry and dock layout from QSettings.
     void restoreWindowLayout();
 
     /// @brief Persists window geometry and dock layout to QSettings.
     void saveWindowLayout() const;
 
+    AppSettings m_settings;
     ImageDocument m_document;
     ImageProcessor m_processor;
     ImageCanvas* m_canvas = nullptr;

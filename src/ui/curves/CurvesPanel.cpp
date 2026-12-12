@@ -86,6 +86,10 @@ bool CurvesPanel::isLivePreviewEnabled() const {
     return m_livePreviewCheckBox->isChecked();
 }
 
+void CurvesPanel::setLivePreviewEnabled(bool enabled) {
+    m_livePreviewCheckBox->setChecked(enabled);
+}
+
 bool CurvesPanel::hasPendingChanges() const {
     return !m_curvesWidget->isAllIdentity();
 }

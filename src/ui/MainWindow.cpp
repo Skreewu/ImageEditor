@@ -3,7 +3,9 @@
 #include "core/ImageTransform.h"
 #include "ui/ImageCanvas.h"
 #include "ui/curves/CurvesPanel.h"
+#include "ui/curves/CurvesWidget.h"
 #include "ui/dialogs/ResizeDialog.h"
+#include "ui/dialogs/SettingsDialog.h"
 #include "ui/panels/ImageInfoPanel.h"
 
 #include <QAction>
@@ -56,6 +58,8 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     connect(m_histogramWatcher, &QFutureWatcher<CurvesProcessor::ImageHistograms>::finished, this,
             &MainWindow::onHistogramsFinished);
 
+    m_settings = AppSettings::load();
+
     setupUi();
     createActions();
     setupToolBars();
@@ -64,10 +68,13 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     setupStatusBar();
 
     m_defaultWindowState = saveState();
-    restoreWindowLayout();
+    if (m_settings.rememberWindowLayout) {
+        restoreWindowLayout();
+    }
     m_cropToolBar->setVisible(false);
     m_selectionToolBar->setVisible(false);
 
+    applySettings(true);
     updateUiState();
     updateWindowTitle();
     updateDocumentInfo();
@@ -88,7 +95,9 @@ void MainWindow::closeEvent(QCloseEvent* event) {
         return;
     }
 
-    saveWindowLayout();
+    if (m_settings.rememberWindowLayout) {
+        saveWindowLayout();
+    }
     event->accept();
 }
 
@@ -564,7 +573,11 @@ bool MainWindow::openImageFile(const QString& filePath) {
     m_canvas->clearFilterSelection();
     m_canvas->setToolMode(ImageCanvas::ToolMode::Pan);
     m_canvas->setImage(m_document.image());
-    m_canvas->fitToWindow();
+    if (m_settings.fitImageOnOpen) {
+        m_canvas->fitToWindow();
+    } else {
+        m_canvas->resetZoom();
+    }
 
     updateUiState();
     updateWindowTitle();
@@ -584,7 +597,7 @@ bool MainWindow::saveImage() {
         return saveImageAs();
     }
 
-    if (!m_document.save()) {
+    if (!m_document.save(m_settings.exportQuality)) {
         QMessageBox::warning(this, QStringLiteral("Save Failed"),
                              QStringLiteral("Could not save the image to:\n%1")
                                  .arg(m_document.filePath()));
@@ -612,7 +625,7 @@ bool MainWindow::saveImageAs() {
         return false;
     }
 
-    if (!m_document.saveToFile(filePath)) {
+    if (!m_document.saveToFile(filePath, m_settings.exportQuality)) {
         QMessageBox::warning(this, QStringLiteral("Save Failed"),
                              QStringLiteral("Could not save the image to:\n%1").arg(filePath));
         return false;
@@ -933,10 +946,15 @@ void MainWindow::onHistogramsFinished() {
 }
 
 void MainWindow::showSettingsDialog() {
-    QMessageBox::information(
-        this, QStringLiteral("Settings"),
-        QStringLiteral("Application settings (Undo history limit, preview options, preferences) "
-                       "will be implemented in Step 5."));
+    SettingsDialog dialog(m_settings, this);
+    if (dialog.exec() != QDialog::Accepted) {
+        return;
+    }
+
+    m_settings = dialog.settings();
+    AppSettings::save(m_settings);
+    applySettings(false);
+    statusBar()->showMessage(QStringLiteral("Settings saved"), 3000);
 }
 
 void MainWindow::showAboutDialog() {
@@ -1256,6 +1274,26 @@ double MainWindow::resolveCropAspectRatio(int presetIndex) const {
         default:
             return 0.0;
     }
+}
+
+void MainWindow::applySettings(bool isStartup) {
+    m_document.setHistoryLimit(m_settings.undoHistoryLimit);
+
+    if (m_curvesPanel && m_curvesPanel->curvesWidget()) {
+        m_curvesPanel->curvesWidget()->setGridStep(m_settings.curvesGridStep);
+    }
+
+    if (isStartup) {
+        if (m_curvesPanel) {
+            m_curvesPanel->setLivePreviewEnabled(m_settings.livePreviewByDefault);
+        }
+        if (m_effectsPanel) {
+            m_effectsPanel->setLivePreviewEnabled(m_settings.livePreviewByDefault);
+        }
+    }
+
+    updateUiState();
+    updateWindowTitle();
 }
 
 void MainWindow::restoreWindowLayout() {

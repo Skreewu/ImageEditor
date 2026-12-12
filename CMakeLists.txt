@@ -12,6 +12,8 @@ set(CMAKE_AUTOMOC ON)
 find_package(Qt6 REQUIRED COMPONENTS Core Gui Widgets Concurrent)
 
 add_library(ImageEditorCore STATIC
+    src/core/AppSettings.cpp
+    src/core/AppSettings.h
     src/core/ImageDocument.cpp
     src/core/ImageDocument.h
     src/core/ImageHistory.cpp
@@ -62,6 +64,8 @@ add_executable(ImageEditor WIN32 MACOSX_BUNDLE
     src/ui/curves/MovablePoint.h
     src/ui/dialogs/ResizeDialog.cpp
     src/ui/dialogs/ResizeDialog.h
+    src/ui/dialogs/SettingsDialog.cpp
+    src/ui/dialogs/SettingsDialog.h
     src/ui/filters/ChromaticAberrationWidget.cpp
     src/ui/filters/ChromaticAberrationWidget.h
     src/ui/filters/DitheringWidget.cpp

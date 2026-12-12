@@ -41,6 +41,9 @@ public:
     /// @brief Returns whether real-time preview is enabled for effects.
     bool isLivePreviewEnabled() const;
 
+    /// @brief Updates the Live Preview checkbox state.
+    void setLivePreviewEnabled(bool enabled);
+
     /// @brief Returns whether the selected effect has non-identity parameters ready to apply.
     bool hasPendingChanges() const;
 
