@@ -3,14 +3,15 @@
 #include "core/filters/ChromaticAberrationFilter.h"
 #include "core/filters/DitheringFilter.h"
 #include "core/filters/PixelSortingFilter.h"
+#include "core/filters/VhsFilter.h"
 #include "ui/filters/ChromaticAberrationWidget.h"
 #include "ui/filters/DitheringWidget.h"
 #include "ui/filters/PixelSortingWidget.h"
+#include "ui/filters/VhsWidget.h"
 
 #include <QCheckBox>
 #include <QComboBox>
 #include <QFrame>
-#include <QGroupBox>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QPushButton>
@@ -59,12 +60,18 @@ EffectsPanel::EffectsPanel(QWidget* parent) : QWidget(parent) {
         }
     });
 
+    m_vhsWidget = new VhsWidget(m_pagesStack);
+    connect(m_vhsWidget, &VhsWidget::parametersChanged, this, [this]() {
+        updateButtonStates();
+        if (!m_suppressSignals) {
+            emit previewChanged();
+        }
+    });
+
     m_pagesStack->addWidget(m_chromaticWidget);
     m_pagesStack->addWidget(m_pixelSortingWidget);
     m_pagesStack->addWidget(m_ditheringWidget);
-    m_pagesStack->addWidget(createEffectPlaceholderPage(
-        QStringLiteral("VHS Effect"),
-        QStringLiteral("Scanline offset and digital noise controls will be added in Step 4.4.")));
+    m_pagesStack->addWidget(m_vhsWidget);
 
     auto* scrollArea = new QScrollArea(this);
     scrollArea->setWidgetResizable(true);
@@ -143,7 +150,7 @@ bool EffectsPanel::hasPendingChanges() const {
         case EffectType::GrayscaleDithering:
             return true;
         case EffectType::Vhs:
-            return false;
+            return !m_vhsWidget->parameters().isIdentity();
     }
     return false;
 }
@@ -169,8 +176,12 @@ ImageProcessor::FilterOperation EffectsPanel::createCurrentOperation() const {
                 return DitheringFilter::apply(sourceImage, parameters);
             };
         }
-        case EffectType::Vhs:
-            return {};
+        case EffectType::Vhs: {
+            const VhsFilter::Parameters parameters = m_vhsWidget->parameters();
+            return [parameters](const QImage& sourceImage) {
+                return VhsFilter::apply(sourceImage, parameters);
+            };
+        }
     }
     return {};
 }
@@ -187,6 +198,7 @@ void EffectsPanel::resetCurrentEffect() {
             m_ditheringWidget->reset();
             break;
         case EffectType::Vhs:
+            m_vhsWidget->reset();
             break;
     }
     updateButtonStates();
@@ -197,6 +209,7 @@ void EffectsPanel::resetAllEffectsSilently() {
     m_chromaticWidget->resetSilently();
     m_pixelSortingWidget->resetSilently();
     m_ditheringWidget->resetSilently();
+    m_vhsWidget->resetSilently();
     m_suppressSignals = false;
     updateButtonStates();
 }
@@ -208,31 +221,6 @@ void EffectsPanel::setControlsEnabled(bool enabled) {
     updateButtonStates();
 }
 
-QWidget* EffectsPanel::createEffectPlaceholderPage(const QString& title,
-                                                   const QString& description) {
-    auto* page = new QWidget(this);
-    auto* layout = new QVBoxLayout(page);
-    layout->setContentsMargins(0, 0, 0, 0);
-
-    auto* groupBox = new QGroupBox(title + QStringLiteral(" Parameters"), page);
-    auto* groupLayout = new QVBoxLayout(groupBox);
-
-    auto* infoLabel = new QLabel(description, groupBox);
-    infoLabel->setWordWrap(true);
-    infoLabel->setAlignment(Qt::AlignTop | Qt::AlignLeft);
-    groupLayout->addWidget(infoLabel);
-    groupLayout->addStretch();
-
-    layout->addWidget(groupBox);
-    return page;
-}
-
-bool EffectsPanel::isCurrentEffectImplemented() const {
-    const EffectType effect = currentEffect();
-    return effect == EffectType::ChromaticAberration || effect == EffectType::PixelSorting ||
-           effect == EffectType::GrayscaleDithering;
-}
-
 bool EffectsPanel::canResetCurrentEffect() const {
     switch (currentEffect()) {
         case EffectType::ChromaticAberration:
@@ -242,16 +230,15 @@ bool EffectsPanel::canResetCurrentEffect() const {
         case EffectType::GrayscaleDithering:
             return !m_ditheringWidget->isDefault();
         case EffectType::Vhs:
-            return false;
+            return !m_vhsWidget->isDefault();
     }
     return false;
 }
 
 void EffectsPanel::updateButtonStates() {
-    const bool implemented = m_documentLoaded && isCurrentEffectImplemented();
-    const bool pending = implemented && hasPendingChanges();
+    const bool pending = m_documentLoaded && hasPendingChanges();
 
-    m_livePreviewCheckBox->setEnabled(implemented);
-    m_resetButton->setEnabled(implemented && canResetCurrentEffect());
+    m_livePreviewCheckBox->setEnabled(m_documentLoaded);
+    m_resetButton->setEnabled(m_documentLoaded && canResetCurrentEffect());
     m_applyButton->setEnabled(pending);
 }
