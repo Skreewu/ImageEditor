@@ -2,10 +2,12 @@
 
 #include "core/filters/ChromaticAberrationFilter.h"
 #include "core/filters/DitheringFilter.h"
+#include "core/filters/JpegDegradationFilter.h"
 #include "core/filters/PixelSortingFilter.h"
 #include "core/filters/VhsFilter.h"
 #include "ui/filters/ChromaticAberrationWidget.h"
 #include "ui/filters/DitheringWidget.h"
+#include "ui/filters/JpegDegradationWidget.h"
 #include "ui/filters/PixelSortingWidget.h"
 #include "ui/filters/VhsWidget.h"
 
@@ -29,6 +31,7 @@ EffectsPanel::EffectsPanel(QWidget* parent) : QWidget(parent) {
     rootLayout->addWidget(m_selectorLabel);
 
     m_effectSelector = new QComboBox(this);
+    m_effectSelector->addItem(QString());
     m_effectSelector->addItem(QString());
     m_effectSelector->addItem(QString());
     m_effectSelector->addItem(QString());
@@ -69,10 +72,19 @@ EffectsPanel::EffectsPanel(QWidget* parent) : QWidget(parent) {
         }
     });
 
+    m_jpegDegradationWidget = new JpegDegradationWidget(m_pagesStack);
+    connect(m_jpegDegradationWidget, &JpegDegradationWidget::parametersChanged, this, [this]() {
+        updateButtonStates();
+        if (!m_suppressSignals) {
+            emit previewChanged();
+        }
+    });
+
     m_pagesStack->addWidget(m_chromaticWidget);
     m_pagesStack->addWidget(m_pixelSortingWidget);
     m_pagesStack->addWidget(m_ditheringWidget);
     m_pagesStack->addWidget(m_vhsWidget);
+    m_pagesStack->addWidget(m_jpegDegradationWidget);
 
     auto* scrollArea = new QScrollArea(this);
     scrollArea->setWidgetResizable(true);
@@ -158,6 +170,8 @@ bool EffectsPanel::hasPendingChanges() const {
             return true;
         case EffectType::Vhs:
             return !m_vhsWidget->parameters().isIdentity();
+        case EffectType::JpegDegradation:
+            return !m_jpegDegradationWidget->parameters().isIdentity();
     }
     return false;
 }
@@ -189,6 +203,13 @@ ImageProcessor::FilterOperation EffectsPanel::createCurrentOperation() const {
                 return VhsFilter::apply(sourceImage, parameters);
             };
         }
+        case EffectType::JpegDegradation: {
+            const JpegDegradationFilter::Parameters parameters =
+                m_jpegDegradationWidget->parameters();
+            return [parameters](const QImage& sourceImage) {
+                return JpegDegradationFilter::apply(sourceImage, parameters);
+            };
+        }
     }
     return {};
 }
@@ -200,6 +221,7 @@ RegionMask::ApplicationMode EffectsPanel::currentRegionMode() const {
             return RegionMask::ApplicationMode::FullImageMask;
         case EffectType::PixelSorting:
         case EffectType::GrayscaleDithering:
+        case EffectType::JpegDegradation:
             return RegionMask::ApplicationMode::CropAndPaste;
     }
     return RegionMask::ApplicationMode::CropAndPaste;
@@ -219,6 +241,9 @@ void EffectsPanel::resetCurrentEffect() {
         case EffectType::Vhs:
             m_vhsWidget->reset();
             break;
+        case EffectType::JpegDegradation:
+            m_jpegDegradationWidget->reset();
+            break;
     }
     updateButtonStates();
 }
@@ -229,6 +254,7 @@ void EffectsPanel::resetAllEffectsSilently() {
     m_pixelSortingWidget->resetSilently();
     m_ditheringWidget->resetSilently();
     m_vhsWidget->resetSilently();
+    m_jpegDegradationWidget->resetSilently();
     m_suppressSignals = false;
     updateButtonStates();
 }
@@ -253,6 +279,7 @@ void EffectsPanel::retranslateUi() {
     m_effectSelector->setItemText(1, tr("Pixel Sorting"));
     m_effectSelector->setItemText(2, tr("Grayscale & Dithering"));
     m_effectSelector->setItemText(3, tr("VHS Effect"));
+    m_effectSelector->setItemText(4, tr("JPEG Degradation"));
     m_livePreviewCheckBox->setText(tr("Live Preview"));
     m_resetButton->setText(tr("Reset"));
     m_applyButton->setText(tr("Apply"));
@@ -268,6 +295,8 @@ bool EffectsPanel::canResetCurrentEffect() const {
             return !m_ditheringWidget->isDefault();
         case EffectType::Vhs:
             return !m_vhsWidget->isDefault();
+        case EffectType::JpegDegradation:
+            return !m_jpegDegradationWidget->isDefault();
     }
     return false;
 }
