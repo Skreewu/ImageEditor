@@ -36,6 +36,8 @@ add_library(ImageEditorCore STATIC
     src/core/filters/JpegDegradationFilter.h
     src/core/filters/PixelSortingFilter.cpp
     src/core/filters/PixelSortingFilter.h
+    src/core/filters/PixelateFilter.cpp
+    src/core/filters/PixelateFilter.h
     src/core/filters/VhsFilter.cpp
     src/core/filters/VhsFilter.h
 )
@@ -76,6 +78,8 @@ add_executable(ImageEditor WIN32 MACOSX_BUNDLE
     src/ui/filters/JpegDegradationWidget.h
     src/ui/filters/PixelSortingWidget.cpp
     src/ui/filters/PixelSortingWidget.h
+    src/ui/filters/PixelateWidget.cpp
+    src/ui/filters/PixelateWidget.h
     src/ui/filters/VhsWidget.cpp
     src/ui/filters/VhsWidget.h
     src/ui/panels/EffectsPanel.cpp

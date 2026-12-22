@@ -351,6 +351,10 @@ void MainWindow::createActions() {
     connect(m_jpegDegradationAction, &QAction::triggered, this,
             [this]() { openEffectPanel(EffectsPanel::EffectType::JpegDegradation); });
 
+    m_pixelateAction = new QAction(this);
+    connect(m_pixelateAction, &QAction::triggered, this,
+            [this]() { openEffectPanel(EffectsPanel::EffectType::Pixelate); });
+
     // Help actions
     m_aboutAction = new QAction(this);
     connect(m_aboutAction, &QAction::triggered, this, &MainWindow::showAboutDialog);
@@ -554,6 +558,7 @@ void MainWindow::setupMenus() {
     m_filtersMenu->addAction(m_grayscaleDitheringAction);
     m_filtersMenu->addAction(m_vhsEffectAction);
     m_filtersMenu->addAction(m_jpegDegradationAction);
+    m_filtersMenu->addAction(m_pixelateAction);
 
     m_helpMenu = menuBar()->addMenu(QString());
     m_helpMenu->addAction(m_aboutAction);
@@ -718,6 +723,9 @@ void MainWindow::retranslateUi() {
 
     m_jpegDegradationAction->setText(tr("&JPEG Degradation"));
     m_jpegDegradationAction->setStatusTip(tr("Open JPEG Degradation settings"));
+
+    m_pixelateAction->setText(tr("Pi&xelate && Quantize"));
+    m_pixelateAction->setStatusTip(tr("Open Pixelate & Quantize settings"));
 
     // Help actions
     m_aboutAction->setText(tr("&About ImageEditor"));
