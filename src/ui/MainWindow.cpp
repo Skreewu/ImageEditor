@@ -347,6 +347,10 @@ void MainWindow::createActions() {
     connect(m_vhsEffectAction, &QAction::triggered, this,
             [this]() { openEffectPanel(EffectsPanel::EffectType::Vhs); });
 
+    m_jpegDegradationAction = new QAction(this);
+    connect(m_jpegDegradationAction, &QAction::triggered, this,
+            [this]() { openEffectPanel(EffectsPanel::EffectType::JpegDegradation); });
+
     // Help actions
     m_aboutAction = new QAction(this);
     connect(m_aboutAction, &QAction::triggered, this, &MainWindow::showAboutDialog);
@@ -549,6 +553,7 @@ void MainWindow::setupMenus() {
     m_filtersMenu->addAction(m_pixelSortingAction);
     m_filtersMenu->addAction(m_grayscaleDitheringAction);
     m_filtersMenu->addAction(m_vhsEffectAction);
+    m_filtersMenu->addAction(m_jpegDegradationAction);
 
     m_helpMenu = menuBar()->addMenu(QString());
     m_helpMenu->addAction(m_aboutAction);
@@ -710,6 +715,9 @@ void MainWindow::retranslateUi() {
 
     m_vhsEffectAction->setText(tr("&VHS Effect"));
     m_vhsEffectAction->setStatusTip(tr("Open VHS Effect settings"));
+
+    m_jpegDegradationAction->setText(tr("&JPEG Degradation"));
+    m_jpegDegradationAction->setStatusTip(tr("Open JPEG Degradation settings"));
 
     // Help actions
     m_aboutAction->setText(tr("&About ImageEditor"));

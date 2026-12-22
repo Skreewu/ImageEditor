@@ -144,6 +144,10 @@
         <translation>VHS-эффект</translation>
     </message>
     <message>
+        <source>JPEG Degradation</source>
+        <translation>JPEG-деградация</translation>
+    </message>
+    <message>
         <source>Live Preview</source>
         <translation>Предпросмотр</translation>
     </message>
@@ -242,6 +246,29 @@ Use File -&gt; Open or drop an image here</source>
     <message>
         <source>Format #%1</source>
         <translation>Формат #%1</translation>
+    </message>
+</context>
+<context>
+    <name>JpegDegradationWidget</name>
+    <message>
+        <source>JPEG Degradation</source>
+        <translation>JPEG-деградация</translation>
+    </message>
+    <message>
+        <source>Quality:</source>
+        <translation>Качество:</translation>
+    </message>
+    <message>
+        <source>Passes:</source>
+        <translation>Проходы сжатия:</translation>
+    </message>
+    <message>
+        <source>Resolution:</source>
+        <translation>Разрешение:</translation>
+    </message>
+    <message>
+        <source>Contrast Boost:</source>
+        <translation>Усиление контраста:</translation>
     </message>
 </context>
 <context>
@@ -625,6 +652,14 @@ Use File -&gt; Open or drop an image here</source>
     <message>
         <source>Open VHS Effect settings</source>
         <translation>Открыть параметры VHS-эффекта</translation>
+    </message>
+    <message>
+        <source>&amp;JPEG Degradation</source>
+        <translation>&amp;JPEG-деградация</translation>
+    </message>
+    <message>
+        <source>Open JPEG Degradation settings</source>
+        <translation>Открыть параметры JPEG-деградации</translation>
     </message>
     <message>
         <source>&amp;About ImageEditor</source>

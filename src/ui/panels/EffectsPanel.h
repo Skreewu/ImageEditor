@@ -8,6 +8,7 @@
 
 class ChromaticAberrationWidget;
 class DitheringWidget;
+class JpegDegradationWidget;
 class PixelSortingWidget;
 class VhsWidget;
 class QCheckBox;
@@ -25,7 +26,8 @@ public:
         ChromaticAberration = 0,
         PixelSorting = 1,
         GrayscaleDithering = 2,
-        Vhs = 3
+        Vhs = 3,
+        JpegDegradation = 4
     };
 
     /// @brief Constructs the algorithmic effects dock panel.
@@ -98,6 +100,7 @@ private:
     PixelSortingWidget* m_pixelSortingWidget = nullptr;
     DitheringWidget* m_ditheringWidget = nullptr;
     VhsWidget* m_vhsWidget = nullptr;
+    JpegDegradationWidget* m_jpegDegradationWidget = nullptr;
     QCheckBox* m_livePreviewCheckBox = nullptr;
     QPushButton* m_applyButton = nullptr;
     QPushButton* m_resetButton = nullptr;
