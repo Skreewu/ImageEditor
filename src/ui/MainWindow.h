@@ -338,6 +338,7 @@ private:
     QAction* m_grayscaleDitheringAction = nullptr;
     QAction* m_vhsEffectAction = nullptr;
     QAction* m_jpegDegradationAction = nullptr;
+    QAction* m_pixelateAction = nullptr;
 
     // Help actions
     QAction* m_aboutAction = nullptr;

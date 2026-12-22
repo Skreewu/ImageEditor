@@ -148,6 +148,10 @@
         <translation>JPEG-деградация</translation>
     </message>
     <message>
+        <source>Pixelate &amp; Quantize</source>
+        <translation>Пикселизация и палитра</translation>
+    </message>
+    <message>
         <source>Live Preview</source>
         <translation>Предпросмотр</translation>
     </message>
@@ -662,6 +666,14 @@ Use File -&gt; Open or drop an image here</source>
         <translation>Открыть параметры JPEG-деградации</translation>
     </message>
     <message>
+        <source>Pi&amp;xelate &amp;&amp; Quantize</source>
+        <translation>Пи&amp;кселизация и палитра</translation>
+    </message>
+    <message>
+        <source>Open Pixelate &amp; Quantize settings</source>
+        <translation>Открыть параметры пикселизации и палитры</translation>
+    </message>
+    <message>
         <source>&amp;About ImageEditor</source>
         <translation>&amp;О программе ImageEditor</translation>
     </message>
@@ -937,6 +949,61 @@ Do you want to save them?</source>
     <message>
         <source>Blue Channel</source>
         <translation>Синий канал</translation>
+    </message>
+</context>
+<context>
+    <name>PixelateWidget</name>
+    <message>
+        <source>Pixelate &amp; Quantize</source>
+        <translation>Пикселизация и палитра</translation>
+    </message>
+    <message>
+        <source>Block Size:</source>
+        <translation>Размер блока:</translation>
+    </message>
+    <message>
+        <source> px</source>
+        <translation> пкс</translation>
+    </message>
+    <message>
+        <source>Sampling:</source>
+        <translation>Сэмплинг:</translation>
+    </message>
+    <message>
+        <source>Average Color</source>
+        <translation>Средний цвет</translation>
+    </message>
+    <message>
+        <source>Nearest Pixel</source>
+        <translation>Ближайший пиксель</translation>
+    </message>
+    <message>
+        <source>Palette:</source>
+        <translation>Палитра:</translation>
+    </message>
+    <message>
+        <source>Full Color</source>
+        <translation>Полный цвет</translation>
+    </message>
+    <message>
+        <source>Posterize</source>
+        <translation>Постеризация</translation>
+    </message>
+    <message>
+        <source>Game Boy (4 colors)</source>
+        <translation>Game Boy (4 цвета)</translation>
+    </message>
+    <message>
+        <source>CGA (4 colors)</source>
+        <translation>CGA (4 цвета)</translation>
+    </message>
+    <message>
+        <source>PICO-8 (16 colors)</source>
+        <translation>PICO-8 (16 цветов)</translation>
+    </message>
+    <message>
+        <source>Color Levels:</source>
+        <translation>Уровни цвета:</translation>
     </message>
 </context>
 <context>
